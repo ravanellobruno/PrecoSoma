@@ -1,54 +1,143 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Pressable,
+  StyleSheet,
+  Text,
+} from 'react-native';
 
+import { AddItemForm, type NewItem } from '@/components/add-item-form';
 import { Button } from '@/components/button';
 import { EditItemModal } from '@/components/edit-item-modal';
+import { EmptyState } from '@/components/empty-state';
 import { ItemRow } from '@/components/item-row';
+import { PurchaseFields } from '@/components/purchase-fields';
+import { TotalCard } from '@/components/total-card';
 import {
-  deleteItem,
   deletePurchase,
   getPurchase,
   listItems,
+  savePurchase,
   totalCents,
-  updateItem,
   type Item,
+  type Purchase,
 } from '@/db';
-import { formatCents, formatDateTime, pluralize } from '@/lib/format';
-import { colors, radius } from '@/theme';
+import { formatDateTime, pluralize } from '@/lib/format';
+import { colors } from '@/theme';
+
+function sameItems(a: Item[], b: Item[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (item, i) =>
+        item.id === b[i].id &&
+        item.description === b[i].description &&
+        item.price_cents === b[i].price_cents &&
+        item.quantity === b[i].quantity,
+    )
+  );
+}
 
 export default function PurchaseDetailScreen() {
   const db = useSQLiteContext();
-  const insets = useSafeAreaInsets();
-  const purchaseId = Number(useLocalSearchParams<{ id: string }>().id);
+  const navigation = useNavigation();
+  const params = useLocalSearchParams<{
+    id: string;
+    focusPrice?: string;
+    scanned?: string;
+    scannedAt?: string;
+  }>();
+  const purchaseId = Number(params.id);
 
-  const [finishedAt, setFinishedAt] = useState<number | null>(null);
+  const [purchase, setPurchase] = useState<Purchase | null>(null);
+  // What is stored, and the edited copy shown on screen. Nothing reaches the database before
+  // "Atualizar" is confirmed. Items added here get a negative id until they are stored.
+  const [savedItems, setSavedItems] = useState<Item[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+  const [draft, setDraft] = useState<{ purchasedAt?: number; place?: string | null }>({});
   const [editing, setEditing] = useState<Item | null>(null);
+  const loaded = useRef(false);
+  const nextTempId = useRef(-1);
+  const handledScan = useRef<string>(undefined);
+  const skipDiscardPrompt = useRef(false);
 
   const load = useCallback(async () => {
-    const purchase = await getPurchase(db, purchaseId);
-    setFinishedAt(purchase?.finished_at ?? null);
-    setItems(await listItems(db, purchaseId));
+    const stored = await listItems(db, purchaseId);
+    setPurchase(await getPurchase(db, purchaseId));
+    setSavedItems(stored);
+    setItems(stored);
+    setDraft({});
   }, [db, purchaseId]);
 
+  // Only the first time: coming back from the camera must not throw the edits away.
   useFocusEffect(
     useCallback(() => {
+      if (loaded.current) return;
+      loaded.current = true;
       load();
     }, [load]),
   );
 
-  async function handleSave(changes: {
-    description: string | null;
-    priceCents: number;
-    quantity: number;
-  }) {
+  const addDraftItem = useCallback((item: NewItem) => {
+    const added: Item = {
+      id: nextTempId.current--,
+      description: item.description,
+      price_cents: item.priceCents,
+      quantity: item.quantity,
+    };
+    setItems((current) => [added, ...current]);
+  }, []);
+
+  // An item read by the camera comes back as params; each result carries its own stamp.
+  const { scanned, scannedAt } = params;
+  useEffect(() => {
+    if (!scanned || !scannedAt || handledScan.current === scannedAt) return;
+    handledScan.current = scannedAt;
+    addDraftItem(JSON.parse(scanned) as NewItem);
+  }, [scanned, scannedAt, addDraftItem]);
+
+  const changed =
+    purchase !== null &&
+    ((draft.purchasedAt !== undefined && draft.purchasedAt !== purchase.purchased_at) ||
+      (draft.place !== undefined && draft.place !== purchase.place) ||
+      !sameItems(items, savedItems));
+
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', (event) => {
+        if (!changed || skipDiscardPrompt.current) return;
+        event.preventDefault();
+        Alert.alert('Descartar alterações?', 'As alterações não atualizadas serão perdidas.', [
+          { text: 'Continuar editando', style: 'cancel' },
+          {
+            text: 'Descartar',
+            style: 'destructive',
+            onPress: () => navigation.dispatch(event.data.action),
+          },
+        ]);
+      }),
+    [navigation, changed],
+  );
+
+  async function handleSaveItem(changes: NewItem) {
     if (!editing) return;
-    await updateItem(db, editing.id, changes);
+    setItems((current) =>
+      current.map((item) =>
+        item.id === editing.id
+          ? {
+              ...item,
+              description: changes.description,
+              price_cents: changes.priceCents,
+              quantity: changes.quantity,
+            }
+          : item,
+      ),
+    );
     setEditing(null);
-    await load();
   }
 
   function handleDeleteItem(item: Item) {
@@ -57,8 +146,26 @@ export default function PurchaseDetailScreen() {
       {
         text: 'Remover',
         style: 'destructive',
+        onPress: () => setItems((current) => current.filter((i) => i.id !== item.id)),
+      },
+    ]);
+  }
+
+  function handleClear() {
+    const count = pluralize(items.length, 'item será removido', 'itens serão removidos');
+    Alert.alert('Limpar itens?', `${count} da compra.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Limpar', style: 'destructive', onPress: () => setItems([]) },
+    ]);
+  }
+
+  function handleUpdate() {
+    Alert.alert('Atualizar compra?', 'As alterações feitas nesta compra serão salvas.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Atualizar',
         onPress: async () => {
-          await deleteItem(db, item.id);
+          await savePurchase(db, purchaseId, { ...draft, items });
           await load();
         },
       },
@@ -73,6 +180,7 @@ export default function PurchaseDetailScreen() {
         style: 'destructive',
         onPress: async () => {
           await deletePurchase(db, purchaseId);
+          skipDiscardPrompt.current = true;
           router.back();
         },
       },
@@ -80,21 +188,53 @@ export default function PurchaseDetailScreen() {
   }
 
   return (
-    <View style={styles.screen}>
-      <Stack.Screen options={{ title: finishedAt ? formatDateTime(finishedAt) : 'Compra' }} />
+    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
+      <Stack.Screen
+        options={{
+          title: purchase ? formatDateTime(purchase.purchased_at) : 'Compra',
+          headerTitleStyle: { color: colors.text, fontSize: 16 },
+          headerRight: () => (
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={handleDelete}>
+              <Text style={styles.deleteLink}>Excluir compra</Text>
+            </Pressable>
+          ),
+        }}
+      />
+
+      <TotalCard
+        totalCents={totalCents(items)}
+        itemCount={items.length}
+        onClear={handleClear}
+        action={
+          <Button
+            label="Atualizar"
+            variant="warning"
+            disabled={!changed}
+            onPress={handleUpdate}
+            style={styles.updateButton}
+          />
+        }
+      />
+
+      <PurchaseFields
+        key={purchase?.id ?? 'loading'}
+        purchasedAt={draft.purchasedAt ?? purchase?.purchased_at ?? null}
+        place={draft.place !== undefined ? draft.place : (purchase?.place ?? null)}
+        onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
+        onChangePlace={(place) => setDraft((d) => ({ ...d, place }))}
+      />
 
       <FlatList
-        contentContainerStyle={styles.list}
+        style={styles.list}
+        contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
         data={items}
         keyExtractor={(item) => String(item.id)}
-        ListHeaderComponent={
-          <View style={styles.totalCard}>
-            <Text style={styles.totalLabel}>Total da compra</Text>
-            <Text style={styles.totalValue} adjustsFontSizeToFit numberOfLines={1}>
-              {formatCents(totalCents(items))}
-            </Text>
-            <Text style={styles.totalLabel}>{pluralize(items.length, 'item', 'itens')}</Text>
-          </View>
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={
+          <EmptyState
+            title="Nenhum item nesta compra"
+            hint="Digite o preço abaixo e toque em Adicionar."
+          />
         }
         renderItem={({ item }) => (
           <ItemRow
@@ -105,39 +245,20 @@ export default function PurchaseDetailScreen() {
         )}
       />
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Button label="Excluir compra" variant="danger" onPress={handleDelete} />
-      </View>
+      <AddItemForm scanPurchaseId={purchaseId} focusPrice={params.focusPrice} onAdd={addDraftItem} />
 
       {editing && (
-        <EditItemModal item={editing} onSave={handleSave} onClose={() => setEditing(null)} />
+        <EditItemModal item={editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  list: { paddingHorizontal: 16, paddingBottom: 16 },
-  totalCard: {
-    padding: 16,
-    marginTop: 8,
-    marginBottom: 8,
-    gap: 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primarySoft,
-  },
-  totalLabel: { fontSize: 14, color: colors.textSecondary },
-  totalValue: {
-    fontSize: 40,
-    fontWeight: '700',
-    color: colors.primary,
-    fontVariant: ['tabular-nums'],
-  },
-  footer: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
+  updateButton: { minHeight: 36, paddingHorizontal: 14 },
+  deleteLink: { fontSize: 15, fontWeight: '600', color: colors.danger },
+  list: { flex: 1 },
+  listContent: { paddingHorizontal: 16, paddingVertical: 4 },
+  emptyList: { flexGrow: 1 },
 });

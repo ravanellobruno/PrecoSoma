@@ -25,7 +25,7 @@ export function Checkbox({ checked, onPress, label }: Props) {
         <SymbolView
           name={{ ios: 'checkmark', android: 'check', web: 'check' }}
           tintColor={colors.onPrimary}
-          size={14}
+          size={12}
         />
       ) : null}
     </Pressable>
@@ -34,14 +34,14 @@ export function Checkbox({ checked, onPress, label }: Props) {
 
 const styles = StyleSheet.create({
   box: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 5,
     borderWidth: 2,
     borderColor: colors.disabled,
     alignItems: 'center',
     justifyContent: 'center',
   },
   boxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
-  dash: { width: 12, height: 2, borderRadius: 1, backgroundColor: colors.onPrimary },
+  dash: { width: 10, height: 2, borderRadius: 1, backgroundColor: colors.onPrimary },
 });

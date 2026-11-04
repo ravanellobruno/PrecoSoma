@@ -7,16 +7,25 @@ export type Item = {
   quantity: number;
 };
 
+export type Purchase = {
+  id: number;
+  /** When the purchase happened; editable, and what the history sorts and filters by. */
+  purchased_at: number;
+  place: string | null;
+  finished_at: number | null;
+};
+
 export type PurchaseSummary = {
   id: number;
-  finished_at: number;
+  purchased_at: number;
+  place: string | null;
   total_cents: number;
   item_count: number;
 };
 
 export const DATABASE_NAME = 'precosoma.db';
 
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 /** Schema versioning via PRAGMA user_version. Add `if (version < N)` blocks for future migrations. */
 export async function migrate(db: SQLiteDatabase) {
@@ -43,6 +52,14 @@ export async function migrate(db: SQLiteDatabase) {
     `);
   }
 
+  if (version < 2) {
+    await db.execAsync(`
+      ALTER TABLE purchases ADD COLUMN purchased_at INTEGER;
+      ALTER TABLE purchases ADD COLUMN place TEXT;
+      UPDATE purchases SET purchased_at = COALESCE(finished_at, created_at);
+    `);
+  }
+
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
 }
 
@@ -54,6 +71,90 @@ export async function getCurrentPurchaseId(db: SQLiteDatabase): Promise<number |
   return row?.id ?? null;
 }
 
+/** The purchase in progress, with its date and place. */
+export function getCurrentPurchase(db: SQLiteDatabase): Promise<Purchase | null> {
+  return db.getFirstAsync<Purchase>(
+    'SELECT id, purchased_at, place, finished_at FROM purchases WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1',
+  );
+}
+
+async function insertPurchase(db: SQLiteDatabase): Promise<number> {
+  const now = Date.now();
+  const res = await db.runAsync(
+    'INSERT INTO purchases (created_at, purchased_at) VALUES (?, ?)',
+    now,
+    now,
+  );
+  return res.lastInsertRowId;
+}
+
+/** Id of the purchase in progress, starting one if there is none. */
+export async function ensureCurrentPurchaseId(db: SQLiteDatabase): Promise<number> {
+  let id = 0;
+  await db.withTransactionAsync(async () => {
+    id = (await getCurrentPurchaseId(db)) ?? (await insertPurchase(db));
+  });
+  return id;
+}
+
+export async function updatePurchase(
+  db: SQLiteDatabase,
+  purchaseId: number,
+  changes: { purchasedAt?: number; place?: string | null },
+) {
+  if (changes.purchasedAt !== undefined) {
+    await db.runAsync(
+      'UPDATE purchases SET purchased_at = ? WHERE id = ?',
+      changes.purchasedAt,
+      purchaseId,
+    );
+  }
+  if (changes.place !== undefined) {
+    await db.runAsync('UPDATE purchases SET place = ? WHERE id = ?', changes.place, purchaseId);
+  }
+}
+
+/**
+ * Saves the edited state of a finished purchase in one go: its date/place (when given) and its
+ * items. `items` is the full list wanted: stored items missing from it are deleted, those with an
+ * id are updated, and those with a negative id (not stored yet) are inserted.
+ */
+export async function savePurchase(
+  db: SQLiteDatabase,
+  purchaseId: number,
+  changes: { purchasedAt?: number; place?: string | null; items: Item[] },
+) {
+  await db.withTransactionAsync(async () => {
+    await updatePurchase(db, purchaseId, changes);
+
+    const stored = await db.getAllAsync<{ id: number }>(
+      'SELECT id FROM items WHERE purchase_id = ?',
+      purchaseId,
+    );
+    const kept = new Set(changes.items.filter((i) => i.id > 0).map((i) => i.id));
+    for (const { id } of stored) {
+      if (!kept.has(id)) await db.runAsync('DELETE FROM items WHERE id = ?', id);
+    }
+    for (const item of changes.items.filter((i) => i.id > 0)) {
+      await updateItem(db, item.id, {
+        description: item.description,
+        priceCents: item.price_cents,
+        quantity: item.quantity,
+      });
+    }
+    // The list is newest first, so insert from the end to keep that order by id.
+    for (const item of changes.items.filter((i) => i.id < 0).reverse()) {
+      await db.runAsync(
+        'INSERT INTO items (purchase_id, description, price_cents, quantity) VALUES (?, ?, ?, ?)',
+        purchaseId,
+        item.description,
+        item.price_cents,
+        item.quantity,
+      );
+    }
+  });
+}
+
 export function listItems(db: SQLiteDatabase, purchaseId: number): Promise<Item[]> {
   return db.getAllAsync<Item>(
     'SELECT id, description, price_cents, quantity FROM items WHERE purchase_id = ? ORDER BY id DESC',
@@ -61,17 +162,18 @@ export function listItems(db: SQLiteDatabase, purchaseId: number): Promise<Item[
   );
 }
 
-/** Adds an item to the purchase in progress, starting one if needed. */
+/**
+ * Adds an item to the given purchase, or to the one in progress (starting one if needed)
+ * when `targetPurchaseId` is omitted.
+ */
 export async function addItem(
   db: SQLiteDatabase,
   item: { description: string | null; priceCents: number; quantity: number },
+  targetPurchaseId?: number,
 ) {
   await db.withTransactionAsync(async () => {
-    let purchaseId = await getCurrentPurchaseId(db);
-    if (purchaseId === null) {
-      const res = await db.runAsync('INSERT INTO purchases (created_at) VALUES (?)', Date.now());
-      purchaseId = res.lastInsertRowId;
-    }
+    const purchaseId =
+      targetPurchaseId ?? (await getCurrentPurchaseId(db)) ?? (await insertPurchase(db));
     await db.runAsync(
       'INSERT INTO items (purchase_id, description, price_cents, quantity) VALUES (?, ?, ?, ?)',
       purchaseId,
@@ -112,20 +214,21 @@ export async function finishPurchase(db: SQLiteDatabase, purchaseId: number) {
 export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSummary[]> {
   return db.getAllAsync<PurchaseSummary>(`
     SELECT p.id AS id,
-           p.finished_at AS finished_at,
+           p.purchased_at AS purchased_at,
+           p.place AS place,
            COALESCE(SUM(i.price_cents * i.quantity), 0) AS total_cents,
            COUNT(i.id) AS item_count
     FROM purchases p
     LEFT JOIN items i ON i.purchase_id = p.id
     WHERE p.finished_at IS NOT NULL
     GROUP BY p.id
-    ORDER BY p.finished_at DESC
+    ORDER BY p.purchased_at DESC, p.id DESC
   `);
 }
 
 export function getPurchase(db: SQLiteDatabase, purchaseId: number) {
-  return db.getFirstAsync<{ id: number; finished_at: number | null }>(
-    'SELECT id, finished_at FROM purchases WHERE id = ?',
+  return db.getFirstAsync<Purchase>(
+    'SELECT id, purchased_at, place, finished_at FROM purchases WHERE id = ?',
     purchaseId,
   );
 }

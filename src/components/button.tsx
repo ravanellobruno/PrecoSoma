@@ -5,12 +5,14 @@ import { colors, radius } from '@/theme';
 type Props = {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'outline' | 'danger';
+  variant?: 'primary' | 'info' | 'warning' | 'outline' | 'danger';
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 export function Button({ label, onPress, variant = 'primary', disabled, style }: Props) {
+  // Filled buttons keep their color and white text when disabled, just lighter.
+  const isSolid = variant === 'primary' || variant === 'info' || variant === 'warning';
   return (
     <Pressable
       accessibilityRole="button"
@@ -20,25 +22,33 @@ export function Button({ label, onPress, variant = 'primary', disabled, style }:
       style={({ pressed }) => [
         styles.base,
         variant === 'primary' && styles.primary,
+        variant === 'info' && styles.info,
+        variant === 'warning' && styles.warning,
         variant === 'outline' && styles.outline,
         variant === 'danger' && styles.danger,
         pressed && styles.pressed,
-        disabled && (variant === 'primary' ? styles.primaryDisabled : styles.disabled),
+        disabled && (isSolid ? solidDisabled[variant] : styles.disabled),
         style,
       ]}>
       <Text
         style={[
           styles.label,
-          variant === 'primary' && styles.labelOnPrimary,
+          isSolid && styles.labelOnPrimary,
           variant === 'outline' && styles.labelOutline,
           variant === 'danger' && styles.labelDanger,
-          disabled && variant !== 'primary' && styles.labelDisabled,
+          disabled && !isSolid && styles.labelDisabled,
         ]}>
         {label}
       </Text>
     </Pressable>
   );
 }
+
+const solidDisabled = {
+  primary: { backgroundColor: colors.primaryDisabled },
+  info: { backgroundColor: colors.infoDisabled },
+  warning: { backgroundColor: colors.warningDisabled },
+} as const;
 
 const styles = StyleSheet.create({
   base: {
@@ -54,7 +64,8 @@ const styles = StyleSheet.create({
   outline: { backgroundColor: colors.background, borderColor: colors.primary },
   danger: { backgroundColor: colors.background, borderColor: colors.danger },
   pressed: { opacity: 0.8 },
-  primaryDisabled: { backgroundColor: colors.disabled },
+  info: { backgroundColor: colors.info },
+  warning: { backgroundColor: colors.warning },
   disabled: { borderColor: colors.disabled },
   label: { fontSize: 16, fontWeight: '600' },
   labelOnPrimary: { color: colors.onPrimary },

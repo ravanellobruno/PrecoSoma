@@ -1,6 +1,6 @@
 import { type BarcodeSettings, CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
@@ -72,6 +72,8 @@ export default function ScanScreen() {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
+  // Set when scanning for a finished purchase from the history; otherwise adds to the one in progress.
+  const { purchaseId } = useLocalSearchParams<{ purchaseId?: string }>();
 
   const [view, setView] = useState<Size>({ width: 0, height: 0 });
   const [torch, setTorch] = useState(false);
@@ -155,6 +157,18 @@ export default function ScanScreen() {
 
   async function add(item: { description: string | null; quantity: number }) {
     if (picked === null) return;
+    if (purchaseId) {
+      // A finished purchase only changes when confirmed on its screen, so hand the item over to it.
+      router.dismissTo({
+        pathname: '/purchase/[id]',
+        params: {
+          id: purchaseId,
+          scanned: JSON.stringify({ ...item, priceCents: picked }),
+          scannedAt: String(Date.now()),
+        },
+      });
+      return;
+    }
     await addItem(db, { ...item, priceCents: picked });
     // The purchase screen reloads its items when it regains focus.
     router.dismissTo('/');
@@ -268,6 +282,7 @@ export default function ScanScreen() {
           bottomInset={insets.bottom}
           onPick={setPicked}
           onRetry={retry}
+          purchaseId={purchaseId}
         />
       )}
 
@@ -288,11 +303,13 @@ function ResultSheet({
   bottomInset,
   onPick,
   onRetry,
+  purchaseId,
 }: {
   result: Result;
   bottomInset: number;
   onPick: (cents: number) => void;
   onRetry: () => void;
+  purchaseId?: string;
 }) {
   const { candidates } = result.reading;
   const [selected, setSelected] = useState(0);
@@ -387,7 +404,14 @@ function ResultSheet({
                 label="Digitar preço"
                 variant="outline"
                 onPress={() =>
-                  router.dismissTo({ pathname: '/', params: { focusPrice: String(Date.now()) } })
+                  router.dismissTo(
+                    purchaseId
+                      ? {
+                          pathname: '/purchase/[id]',
+                          params: { id: purchaseId, focusPrice: String(Date.now()) },
+                        }
+                      : { pathname: '/', params: { focusPrice: String(Date.now()) } },
+                  )
                 }
                 style={styles.action}
               />

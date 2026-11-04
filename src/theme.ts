@@ -6,8 +6,13 @@ export const colors = {
   textSecondary: '#6B7280',
   primary: '#15803D',
   primaryPressed: '#166534',
+  primaryDisabled: '#8AC09E',
   primarySoft: '#E8F5EC',
   onPrimary: '#FFFFFF',
+  info: '#2563EB',
+  infoDisabled: '#92B1F5',
+  warning: '#EA580C',
+  warningDisabled: '#F4AC86',
   danger: '#DC2626',
   disabled: '#C5CCC8',
 } as const;

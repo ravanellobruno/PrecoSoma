@@ -64,8 +64,20 @@ const styles = StyleSheet.create({
   },
   info: { flex: 1, gap: 2, paddingLeft: 8 },
   title: { fontSize: 16, fontWeight: '500', color: colors.text },
-  detail: { fontSize: 14, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
-  subtotal: { fontSize: 16, fontWeight: '600', color: colors.text, fontVariant: ['tabular-nums'] },
+  // Fixed line heights keep the row as tall as before the font size went up.
+  detail: {
+    fontSize: 15,
+    lineHeight: 17,
+    color: colors.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  subtotal: {
+    fontSize: 17,
+    lineHeight: 20,
+    fontWeight: '600',
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+  },
   action: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   deleteText: { fontSize: 16, color: colors.textSecondary },
 });
