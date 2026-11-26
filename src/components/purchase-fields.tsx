@@ -82,7 +82,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
-  dateInput: { width: 130, paddingHorizontal: 10 },
-  timeInput: { width: 88, paddingHorizontal: 10 },
+  // Just wide enough for "26/11/2026" and "08:45" with the icon, leaving the rest to the place.
+  dateInput: { width: 120, paddingHorizontal: 8, gap: 4 },
+  timeInput: { width: 80, paddingHorizontal: 8, gap: 4 },
   placeInput: { flex: 1 },
 });
