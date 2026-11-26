@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -44,7 +44,6 @@ function sameItems(a: Item[], b: Item[]): boolean {
 
 export default function PurchaseDetailScreen() {
   const db = useSQLiteContext();
-  const navigation = useNavigation();
   const params = useLocalSearchParams<{
     id: string;
     focusPrice?: string;
@@ -60,10 +59,10 @@ export default function PurchaseDetailScreen() {
   const [items, setItems] = useState<Item[]>([]);
   const [draft, setDraft] = useState<{ purchasedAt?: number; place?: string | null }>({});
   const [editing, setEditing] = useState<Item | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const loaded = useRef(false);
   const nextTempId = useRef(-1);
   const handledScan = useRef<string>(undefined);
-  const skipDiscardPrompt = useRef(false);
 
   const load = useCallback(async () => {
     const stored = await listItems(db, purchaseId);
@@ -106,22 +105,19 @@ export default function PurchaseDetailScreen() {
       (draft.place !== undefined && draft.place !== purchase.place) ||
       !sameItems(items, savedItems));
 
-  useEffect(
-    () =>
-      navigation.addListener('beforeRemove', (event) => {
-        if (!changed || skipDiscardPrompt.current) return;
-        event.preventDefault();
-        Alert.alert('Descartar alterações?', 'As alterações não atualizadas serão perdidas.', [
-          { text: 'Continuar editando', style: 'cancel' },
-          {
-            text: 'Descartar',
-            style: 'destructive',
-            onPress: () => navigation.dispatch(event.data.action),
-          },
-        ]);
-      }),
-    [navigation, changed],
-  );
+  const disableDiscardPrompt = usePreventRemove(changed && !leaving, ({ repeat }) => {
+    Alert.alert('Descartar alterações?', 'As alterações não atualizadas serão perdidas.', [
+      { text: 'Continuar editando', style: 'cancel' },
+      {
+        text: 'Descartar',
+        style: 'destructive',
+        onPress: () => {
+          setLeaving(true);
+          repeat();
+        },
+      },
+    ]);
+  });
 
   async function handleSaveItem(changes: NewItem) {
     if (!editing) return;
@@ -180,7 +176,8 @@ export default function PurchaseDetailScreen() {
         style: 'destructive',
         onPress: async () => {
           await deletePurchase(db, purchaseId);
-          skipDiscardPrompt.current = true;
+          setLeaving(true);
+          disableDiscardPrompt();
           router.back();
         },
       },

@@ -16,6 +16,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -314,7 +315,7 @@ function ResultSheet({
   const { candidates } = result.reading;
   const [selected, setSelected] = useState(0);
   const [customCents, setCustomCents] = useState(0);
-  const customInput = useRef<TextInput>(null);
+  const customInput = useRef<TextInputInstance>(null);
 
   const cents = selected === OTHER ? customCents : (candidates[selected]?.cents ?? 0);
 

@@ -1,7 +1,15 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -27,7 +35,7 @@ type Props = {
 
 export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
   const insets = useSafeAreaInsets();
-  const priceInput = useRef<TextInput>(null);
+  const priceInput = useRef<TextInputInstance>(null);
 
   const [priceCents, setPriceCents] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -96,22 +104,24 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
           </Pressable>
         </View>
       </View>
-      <TextInput
-        accessibilityLabel="Descrição"
-        style={styles.input}
-        placeholder="Descrição (opcional)"
-        placeholderTextColor={colors.textSecondary}
-        value={description}
-        onChangeText={setDescription}
-        maxLength={80}
-        returnKeyType="done"
-        onSubmitEditing={handleAdd}
-      />
-      <Button
-        label={priceCents > 0 ? `Adicionar · ${formatCents(lineTotal)}` : 'Adicionar'}
-        disabled={priceCents <= 0}
-        onPress={handleAdd}
-      />
+      <View style={styles.formRow}>
+        <TextInput
+          accessibilityLabel="Descrição"
+          style={[styles.input, styles.descriptionInput]}
+          placeholder="Descrição (opcional)"
+          placeholderTextColor={colors.textSecondary}
+          value={description}
+          onChangeText={setDescription}
+          maxLength={80}
+          returnKeyType="done"
+          onSubmitEditing={handleAdd}
+        />
+        <Button
+          label={priceCents > 0 ? `Adicionar · ${formatCents(lineTotal)}` : 'Adicionar'}
+          disabled={priceCents <= 0}
+          onPress={handleAdd}
+        />
+      </View>
     </View>
   );
 }
@@ -146,6 +156,7 @@ const styles = StyleSheet.create({
   },
   scanButtonPressed: { opacity: 0.7 },
   scanIcon: { width: 40, height: 40 },
+  descriptionInput: { flex: 1, minWidth: 0 },
   priceInput: { flex: 1, fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
   stepper: {
     flexDirection: 'row',

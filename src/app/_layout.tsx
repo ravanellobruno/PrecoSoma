@@ -12,14 +12,15 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           contentStyle: { backgroundColor: colors.background },
+          // SDK 58 makes iOS 26 headers transparent; these screens put fixed content above their lists.
+          headerTransparent: false,
           headerStyle: { backgroundColor: colors.background },
           headerShadowVisible: false,
           headerTintColor: colors.primary,
           headerTitleStyle: { color: colors.text },
           headerBackButtonDisplayMode: 'minimal',
         }}>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="history" options={{ title: 'Histórico' }} />
+        <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
         <Stack.Screen name="purchase/[id]" options={{ title: 'Compra' }} />
         <Stack.Screen name="scan" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       </Stack>

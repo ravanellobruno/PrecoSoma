@@ -1,17 +1,7 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 
 import { AddItemForm } from '@/components/add-item-form';
 import { Button } from '@/components/button';
@@ -39,7 +29,6 @@ import { colors } from '@/theme';
 
 export default function CurrentPurchaseScreen() {
   const db = useSQLiteContext();
-  const insets = useSafeAreaInsets();
   // Set by the camera screen to hand over to typing ("Digitar preço"); changes on every use.
   const { focusPrice } = useLocalSearchParams<{ focusPrice?: string }>();
 
@@ -134,19 +123,7 @@ export default function CurrentPurchaseScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={[styles.screen, { paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
-        <Text style={styles.appName}>PreçoSoma</Text>
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={() => router.push('/history')}>
-          <Text style={styles.link}>Histórico</Text>
-        </Pressable>
-      </View>
-
+    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
       <TotalCard
         totalCents={total}
         itemCount={items.length}
@@ -211,16 +188,7 @@ export default function CurrentPurchaseScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  appName: { fontSize: 22, fontWeight: '700', color: colors.primary },
-  link: { fontSize: 16, fontWeight: '600', color: colors.primary },
+  screen: { flex: 1, paddingTop: 4, backgroundColor: colors.background },
 
   finishButton: { minHeight: 36, paddingHorizontal: 14 },
 

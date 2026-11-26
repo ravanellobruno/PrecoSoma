@@ -6,6 +6,7 @@ import {
   TextInput,
   View,
   type StyleProp,
+  type TextInputInstance,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
@@ -34,7 +35,7 @@ type Props = Omit<
   onChangeCents: (cents: number) => void;
   /** Box and text styles, as for a TextInput; the box applies to the field, the font to the value. */
   style?: StyleProp<TextStyle>;
-  ref?: Ref<TextInput>;
+  ref?: Ref<TextInputInstance>;
 };
 
 /**
