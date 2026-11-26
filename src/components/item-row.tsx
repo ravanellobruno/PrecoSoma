@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   info: { flex: 1, gap: 2, paddingLeft: 8 },
-  title: { fontSize: 16, fontWeight: '500', color: colors.text },
+  title: { fontSize: 16, fontWeight: '900', color: colors.text },
   // Fixed line heights keep the row as tall as before the font size went up.
   detail: {
     fontSize: 15,
