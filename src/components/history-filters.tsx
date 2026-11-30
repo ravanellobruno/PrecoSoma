@@ -97,15 +97,30 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
           </View>
 
           <Text style={styles.fieldLabel}>Local</Text>
-          <TextInput
-            accessibilityLabel="Filtrar por local da compra"
-            style={styles.input}
-            value={filters.place}
-            onChangeText={(place) => set({ place })}
-            placeholder="Nome do local"
-            placeholderTextColor={colors.textSecondary}
-            returnKeyType="done"
-          />
+          <View style={styles.inputBox}>
+            <TextInput
+              accessibilityLabel="Filtrar por local da compra"
+              style={styles.input}
+              value={filters.place}
+              onChangeText={(place) => set({ place })}
+              placeholder="Nome do local"
+              placeholderTextColor={colors.textSecondary}
+              returnKeyType="done"
+            />
+            {filters.place !== '' && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Limpar local"
+                hitSlop={8}
+                onPress={() => set({ place: '' })}>
+                <SymbolView
+                  name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
+                  tintColor={colors.disabled}
+                  size={16}
+                />
+              </Pressable>
+            )}
+          </View>
 
           <View style={styles.actions}>
             <Button
@@ -188,16 +203,18 @@ const styles = StyleSheet.create({
   rangeField: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   rangeLabel: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
   rangeInput: { flex: 1, paddingHorizontal: 10 },
-  input: {
+  inputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     height: 48,
     paddingHorizontal: 14,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
-    fontSize: 16,
-    color: colors.text,
   },
+  input: { flex: 1, height: '100%', fontSize: 16, color: colors.text },
   actions: { flexDirection: 'row', gap: 10, marginTop: 6 },
   action: { flex: 1 },
 });
