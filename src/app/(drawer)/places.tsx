@@ -1,5 +1,12 @@
 import { SavedNamesScreen } from '@/components/saved-names-screen';
-import { addPlace, countPurchasesAtPlace, deletePlace, listPlaces, renamePlace } from '@/db';
+import {
+  addPlace,
+  countPurchasesAtPlace,
+  deletePlace,
+  listPlaces,
+  listPlacesSync,
+  renamePlace,
+} from '@/db';
 import { pluralize } from '@/lib/format';
 
 // Same limit as the place field of a purchase.
@@ -19,6 +26,7 @@ export default function PlacesScreen() {
   return (
     <SavedNamesScreen
       list={listPlaces}
+      listSync={listPlacesSync}
       add={addPlace}
       rename={renamePlace}
       remove={deletePlace}

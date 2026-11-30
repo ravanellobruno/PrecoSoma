@@ -21,7 +21,12 @@ export type PurchaseSummary = {
   place: string | null;
   total_cents: number;
   item_count: number;
+  /** The items' descriptions, joined by `DESCRIPTION_SEPARATOR`; null when none has one. */
+  descriptions: string | null;
 };
+
+/** Joins the descriptions of `PurchaseSummary`: a control character no description contains. */
+export const DESCRIPTION_SEPARATOR = '\u001f';
 
 /** A saved name to pick from: a place (Locais screen) or a product (Produtos screen). */
 export type Place = {
@@ -113,10 +118,22 @@ export async function getCurrentPurchaseId(db: SQLiteDatabase): Promise<number |
 }
 
 /** The purchase in progress, with its date and place. */
+const CURRENT_PURCHASE_SQL =
+  'SELECT id, purchased_at, place, finished_at FROM purchases WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1';
+
 export function getCurrentPurchase(db: SQLiteDatabase): Promise<Purchase | null> {
-  return db.getFirstAsync<Purchase>(
-    'SELECT id, purchased_at, place, finished_at FROM purchases WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1',
-  );
+  return db.getFirstAsync<Purchase>(CURRENT_PURCHASE_SQL);
+}
+
+/*
+ * The `…Sync` reads below give a screen its data in its very first render, so it mounts once,
+ * complete, instead of mounting empty and again when an async read ends (during the entry
+ * animation, that second mount shows as a stutter). They take about a millisecond on the local
+ * database; refreshes on later visits stay async.
+ */
+
+export function getCurrentPurchaseSync(db: SQLiteDatabase): Purchase | null {
+  return db.getFirstSync<Purchase>(CURRENT_PURCHASE_SQL);
 }
 
 async function insertPurchase(db: SQLiteDatabase): Promise<number> {
@@ -199,11 +216,15 @@ export async function savePurchase(
   });
 }
 
+const ITEMS_SQL =
+  'SELECT id, description, price_cents, quantity FROM items WHERE purchase_id = ? ORDER BY id DESC';
+
 export function listItems(db: SQLiteDatabase, purchaseId: number): Promise<Item[]> {
-  return db.getAllAsync<Item>(
-    'SELECT id, description, price_cents, quantity FROM items WHERE purchase_id = ? ORDER BY id DESC',
-    purchaseId,
-  );
+  return db.getAllAsync<Item>(ITEMS_SQL, purchaseId);
+}
+
+export function listItemsSync(db: SQLiteDatabase, purchaseId: number): Item[] {
+  return db.getAllSync<Item>(ITEMS_SQL, purchaseId);
 }
 
 /**
@@ -261,26 +282,37 @@ export async function finishPurchase(db: SQLiteDatabase, purchaseId: number) {
   });
 }
 
-export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSummary[]> {
-  return db.getAllAsync<PurchaseSummary>(`
+const FINISHED_PURCHASES_SQL = `
     SELECT p.id AS id,
            p.purchased_at AS purchased_at,
            p.place AS place,
            COALESCE(SUM(i.price_cents * i.quantity), 0) AS total_cents,
-           COUNT(i.id) AS item_count
+           COUNT(i.id) AS item_count,
+           GROUP_CONCAT(i.description, char(31)) AS descriptions
     FROM purchases p
     LEFT JOIN items i ON i.purchase_id = p.id
     WHERE p.finished_at IS NOT NULL
     GROUP BY p.id
     ORDER BY p.purchased_at DESC, p.id DESC
-  `);
+  `;
+
+export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSummary[]> {
+  return db.getAllAsync<PurchaseSummary>(FINISHED_PURCHASES_SQL);
 }
 
+export function listFinishedPurchasesSync(db: SQLiteDatabase): PurchaseSummary[] {
+  return db.getAllSync<PurchaseSummary>(FINISHED_PURCHASES_SQL);
+}
+
+
+const PURCHASE_SQL = 'SELECT id, purchased_at, place, finished_at FROM purchases WHERE id = ?';
+
 export function getPurchase(db: SQLiteDatabase, purchaseId: number) {
-  return db.getFirstAsync<Purchase>(
-    'SELECT id, purchased_at, place, finished_at FROM purchases WHERE id = ?',
-    purchaseId,
-  );
+  return db.getFirstAsync<Purchase>(PURCHASE_SQL, purchaseId);
+}
+
+export function getPurchaseSync(db: SQLiteDatabase, purchaseId: number): Purchase | null {
+  return db.getFirstSync<Purchase>(PURCHASE_SQL, purchaseId);
 }
 
 export async function deletePurchase(db: SQLiteDatabase, purchaseId: number) {
@@ -304,8 +336,14 @@ export function totalCents(items: Item[]): number {
 }
 
 /** Saved places, in alphabetical order, to pick from in the place fields. */
+const PLACES_SQL = 'SELECT id, name FROM places ORDER BY name COLLATE NOCASE';
+
 export function listPlaces(db: SQLiteDatabase): Promise<Place[]> {
-  return db.getAllAsync<Place>('SELECT id, name FROM places ORDER BY name COLLATE NOCASE');
+  return db.getAllAsync<Place>(PLACES_SQL);
+}
+
+export function listPlacesSync(db: SQLiteDatabase): Place[] {
+  return db.getAllSync<Place>(PLACES_SQL);
 }
 
 /** Saves a place. False when one with the same name (ignoring case) already exists. */
@@ -350,8 +388,14 @@ export async function deletePlace(db: SQLiteDatabase, place: Place) {
   });
 }
 
+const PRODUCTS_SQL = 'SELECT id, name FROM products ORDER BY name COLLATE NOCASE';
+
 export function listProducts(db: SQLiteDatabase): Promise<Product[]> {
-  return db.getAllAsync<Product>('SELECT id, name FROM products ORDER BY name COLLATE NOCASE');
+  return db.getAllAsync<Product>(PRODUCTS_SQL);
+}
+
+export function listProductsSync(db: SQLiteDatabase): Product[] {
+  return db.getAllSync<Product>(PRODUCTS_SQL);
 }
 
 /** Saves a product. False when one with the same name (ignoring case) already exists. */
@@ -415,17 +459,22 @@ export type SpendingLimit = { cents: number; alert: boolean };
 const LIMIT_CENTS_KEY = 'spending_limit_cents';
 const LIMIT_ALERT_KEY = 'spending_limit_alert';
 
-export async function getSpendingLimit(db: SQLiteDatabase): Promise<SpendingLimit> {
-  const rows = await db.getAllAsync<{ key: string; value: string }>(
-    'SELECT key, value FROM settings WHERE key IN (?, ?)',
-    LIMIT_CENTS_KEY,
-    LIMIT_ALERT_KEY,
-  );
+const LIMIT_SQL = 'SELECT key, value FROM settings WHERE key IN (?, ?)';
+
+function toSpendingLimit(rows: { key: string; value: string }[]): SpendingLimit {
   const value = (key: string) => rows.find((r) => r.key === key)?.value;
   return {
     cents: Number(value(LIMIT_CENTS_KEY) ?? 0) || 0,
     alert: value(LIMIT_ALERT_KEY) === '1',
   };
+}
+
+export async function getSpendingLimit(db: SQLiteDatabase): Promise<SpendingLimit> {
+  return toSpendingLimit(await db.getAllAsync(LIMIT_SQL, LIMIT_CENTS_KEY, LIMIT_ALERT_KEY));
+}
+
+export function getSpendingLimitSync(db: SQLiteDatabase): SpendingLimit {
+  return toSpendingLimit(db.getAllSync(LIMIT_SQL, LIMIT_CENTS_KEY, LIMIT_ALERT_KEY));
 }
 
 export async function setSpendingLimit(db: SQLiteDatabase, limit: SpendingLimit) {

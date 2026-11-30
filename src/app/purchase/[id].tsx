@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { router, Stack, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,13 +17,14 @@ import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
 import { ItemRow } from '@/components/item-row';
-import { LoadingScreen } from '@/components/loading-screen';
 import { PurchaseFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
 import {
   deletePurchase,
   getPurchase,
+  getPurchaseSync,
   listItems,
+  listItemsSync,
   savePurchase,
   totalCents,
   type Item,
@@ -57,17 +58,20 @@ export default function PurchaseDetailScreen() {
   }>();
   const purchaseId = Number(params.id);
 
-  const [purchase, setPurchase] = useState<Purchase | null>(null);
+  // Read synchronously, so the screen mounts once and complete (see `getCurrentPurchaseSync`).
+  // Only then: coming back from the camera must not throw the edits away.
+  const [initial] = useState(() => ({
+    purchase: getPurchaseSync(db, purchaseId),
+    items: listItemsSync(db, purchaseId),
+  }));
+  const [purchase, setPurchase] = useState<Purchase | null>(initial.purchase);
   // What is stored, and the edited copy shown on screen. Nothing reaches the database before
   // "Atualizar" is confirmed. Items added here get a negative id until they are stored.
-  const [savedItems, setSavedItems] = useState<Item[]>([]);
-  const [items, setItems] = useState<Item[]>([]);
+  const [savedItems, setSavedItems] = useState<Item[]>(initial.items);
+  const [items, setItems] = useState<Item[]>(initial.items);
   const [draft, setDraft] = useState<{ purchasedAt?: number; place?: string | null }>({});
   const [editing, setEditing] = useState<Item | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const loaded = useRef(false);
-  // False until the purchase was loaded for the first time.
-  const [ready, setReady] = useState(false);
   const nextTempId = useRef(-1);
   const handledScan = useRef<string>(undefined);
 
@@ -77,17 +81,7 @@ export default function PurchaseDetailScreen() {
     setSavedItems(stored);
     setItems(stored);
     setDraft({});
-    setReady(true);
   }, [db, purchaseId]);
-
-  // Only the first time: coming back from the camera must not throw the edits away.
-  useFocusEffect(
-    useCallback(() => {
-      if (loaded.current) return;
-      loaded.current = true;
-      load();
-    }, [load]),
-  );
 
   const addDraftItem = useCallback((item: NewItem) => {
     const added: Item = {
@@ -191,8 +185,6 @@ export default function PurchaseDetailScreen() {
       },
     ]);
   }
-
-  if (!ready) return <LoadingScreen />;
 
   return (
     <KeyboardAvoidingView

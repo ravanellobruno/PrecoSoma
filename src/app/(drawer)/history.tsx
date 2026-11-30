@@ -14,10 +14,14 @@ import {
   NO_FILTERS,
   type Filters,
 } from '@/components/history-filters';
-import { LoadingScreen } from '@/components/loading-screen';
 import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
-import { deletePurchases, listFinishedPurchases, type PurchaseSummary } from '@/db';
+import {
+  deletePurchases,
+  listFinishedPurchases,
+  listFinishedPurchasesSync,
+  type PurchaseSummary,
+} from '@/db';
 import { formatCents, formatDateTime, pluralize } from '@/lib/format';
 import {
   paginate,
@@ -31,7 +35,8 @@ import { colors, radius } from '@/theme';
 export default function HistoryScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
-  const [purchases, setPurchases] = useState<PurchaseSummary[]>([]);
+  // Read synchronously, so the screen mounts once and complete (see `getCurrentPurchaseSync`).
+  const [purchases, setPurchases] = useState(() => listFinishedPurchasesSync(db));
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -39,19 +44,22 @@ export default function HistoryScreen() {
   const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
   const listRef = useRef<FlatList<PurchaseSummary>>(null);
-  // False until the purchases were loaded for the first time.
-  const [ready, setReady] = useState(false);
+  // The first focus comes right after the synchronous read; reloading then would only render again.
+  const justMounted = useRef(true);
 
   const load = useCallback(async () => {
     const list = await listFinishedPurchases(db);
     setPurchases(list);
-    setReady(true);
     // Drop selections of purchases that no longer exist (e.g. deleted from their own screen).
     setSelectedIds((ids) => ids.filter((id) => list.some((p) => p.id === id)));
   }, [db]);
 
   useFocusEffect(
     useCallback(() => {
+      if (justMounted.current) {
+        justMounted.current = false;
+        return;
+      }
       load();
     }, [load]),
   );
@@ -118,8 +126,6 @@ export default function HistoryScreen() {
       },
     ]);
   }
-
-  if (!ready) return <LoadingScreen />;
 
   return (
     <View style={styles.screen}>

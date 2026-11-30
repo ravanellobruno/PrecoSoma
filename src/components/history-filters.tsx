@@ -15,6 +15,7 @@ import { DateField } from '@/components/date-field';
 import {
   AutocompleteInput,
   PLACES,
+  PRODUCTS,
   Suggestions,
   useAutocomplete,
 } from '@/components/autocomplete';
@@ -27,13 +28,19 @@ export type Filters = {
   from: number | null;
   to: number | null;
   place: string;
+  /** Text of a product: keeps the purchases with an item described with it. */
+  product: string;
 };
 
-export const NO_FILTERS: Filters = { from: null, to: null, place: '' };
+export const NO_FILTERS: Filters = { from: null, to: null, place: '', product: '' };
 
 /** How many of the filters are in use: the period counts as one. */
-export function countFilters({ from, to, place }: Filters): number {
-  return (from !== null || to !== null ? 1 : 0) + (place.trim() !== '' ? 1 : 0);
+export function countFilters({ from, to, place, product }: Filters): number {
+  return (
+    (from !== null || to !== null ? 1 : 0) +
+    (place.trim() !== '' ? 1 : 0) +
+    (product.trim() !== '' ? 1 : 0)
+  );
 }
 
 /** Opens the filters; highlighted, with their count, while any is in use. */
@@ -80,6 +87,8 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
   const set = (changes: Partial<Filters>) => onChange({ ...filters, ...changes });
   const changePlace = (place: string) => set({ place });
   const autocomplete = useAutocomplete(filters.place, changePlace, PLACES);
+  const changeProduct = (product: string) => set({ product });
+  const productAutocomplete = useAutocomplete(filters.product, changeProduct, PRODUCTS);
 
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
@@ -118,6 +127,24 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
             placeholder="Nome do local"
           />
           <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
+
+          <Text style={styles.fieldLabel}>Produto</Text>
+          <AutocompleteInput
+            accessibilityLabel="Filtrar por produto"
+            style={styles.placeBox}
+            inputStyle={styles.placeInput}
+            value={filters.product}
+            onChangeText={changeProduct}
+            {...productAutocomplete.inputProps}
+            open={productAutocomplete.suggestions.length > 0}
+            listProps={productAutocomplete.listProps}
+            onClear={() => changeProduct('')}
+            placeholder="Nome do produto"
+          />
+          <Suggestions
+            suggestions={productAutocomplete.suggestions}
+            onChoose={productAutocomplete.choose}
+          />
 
           <View style={styles.actions}>
             <Button

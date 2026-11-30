@@ -10,7 +10,6 @@ import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
 import { ItemRow } from '@/components/item-row';
-import { LoadingScreen } from '@/components/loading-screen';
 import { PurchaseFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
 import {
@@ -20,8 +19,10 @@ import {
   ensureCurrentPurchaseId,
   finishPurchase,
   getCurrentPurchase,
+  getCurrentPurchaseSync,
   getSpendingLimit,
   listItems,
+  listItemsSync,
   totalCents,
   updateItem,
   updatePurchase,
@@ -38,15 +39,18 @@ export default function CurrentPurchaseScreen() {
   // Set by the camera screen to hand over to typing ("Digitar preço"); changes on every use.
   const { focusPrice } = useLocalSearchParams<{ focusPrice?: string }>();
 
-  const [purchase, setPurchase] = useState<Purchase | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
+  // Read synchronously, so the screen mounts once and complete (see `getCurrentPurchaseSync`).
+  const [initial] = useState(() => {
+    const current = getCurrentPurchaseSync(db);
+    return { purchase: current, items: current === null ? [] : listItemsSync(db, current.id) };
+  });
+  const [purchase, setPurchase] = useState<Purchase | null>(initial.purchase);
+  const [items, setItems] = useState<Item[]>(initial.items);
   const [editing, setEditing] = useState<Item | null>(null);
   // Changes whenever the fields must show another purchase; starting one by typing must not.
   const [fieldsKey, setFieldsKey] = useState(0);
   // Saves of the date/place run one after the other, so the last text typed is the one stored.
   const saveQueue = useRef(Promise.resolve());
-  // False until the purchase was loaded for the first time.
-  const [ready, setReady] = useState(false);
 
   // The total last shown, and of which purchase, to notice when it goes over the spending limit.
   const lastTotal = useRef<{ purchaseId: number | null; cents: number } | null>(null);
@@ -57,7 +61,6 @@ export default function CurrentPurchaseScreen() {
     const list = current === null ? [] : await listItems(db, current.id);
     setPurchase(current);
     setItems(list);
-    setReady(true);
     if (reloadFields) setFieldsKey((key) => key + 1);
 
     // Warns once, when the total goes from below the limit to it or above (by adding or editing
@@ -162,8 +165,6 @@ export default function CurrentPurchaseScreen() {
       },
     ]);
   }
-
-  if (!ready) return <LoadingScreen />;
 
   return (
     <KeyboardAvoidingView
