@@ -16,12 +16,7 @@ import {
 } from '@/components/history-filters';
 import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
-import {
-  deletePurchases,
-  listFinishedPurchases,
-  listFinishedPurchasesSync,
-  type PurchaseSummary,
-} from '@/db';
+import { deletePurchases, listFinishedPurchases, type PurchaseSummary } from '@/db';
 import { formatCents, formatDateTime, pluralize } from '@/lib/format';
 import {
   paginate,
@@ -35,8 +30,7 @@ import { colors, radius } from '@/theme';
 export default function HistoryScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
-  // Read synchronously, so the screen mounts once and complete (see `getCurrentPurchaseSync`).
-  const [purchases, setPurchases] = useState(() => listFinishedPurchasesSync(db));
+  const [purchases, setPurchases] = useState<PurchaseSummary[]>([]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -44,8 +38,6 @@ export default function HistoryScreen() {
   const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
   const listRef = useRef<FlatList<PurchaseSummary>>(null);
-  // The first focus comes right after the synchronous read; reloading then would only render again.
-  const justMounted = useRef(true);
 
   const load = useCallback(async () => {
     const list = await listFinishedPurchases(db);
@@ -56,10 +48,6 @@ export default function HistoryScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (justMounted.current) {
-        justMounted.current = false;
-        return;
-      }
       load();
     }, [load]),
   );

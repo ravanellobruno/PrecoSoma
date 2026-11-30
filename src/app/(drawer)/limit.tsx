@@ -1,18 +1,13 @@
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import type { NavigationProp } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { PriceInput } from '@/components/price-input';
-import {
-  getSpendingLimit,
-  getSpendingLimitSync,
-  setSpendingLimit,
-  type SpendingLimit,
-} from '@/db';
+import { getSpendingLimit, setSpendingLimit, type SpendingLimit } from '@/db';
 import { colors, radius } from '@/theme';
 
 /**
@@ -25,33 +20,25 @@ export default function LimitScreen() {
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromPurchase = from === 'purchase';
 
-  // Read synchronously, so the screen mounts once and complete (see `getCurrentPurchaseSync`).
-  const [saved, setSaved] = useState<SpendingLimit>(() => getSpendingLimitSync(db));
-  const [cents, setCents] = useState(saved.cents);
-  const [alert, setAlert] = useState(saved.alert);
+  const [saved, setSaved] = useState<SpendingLimit | null>(null);
+  const [cents, setCents] = useState(0);
+  const [alert, setAlert] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
-  // The first focus comes right after the synchronous read; reloading then would only render again.
-  const justMounted = useRef(true);
 
   useFocusEffect(
     useCallback(() => {
-      // Opening it from the menu later must not offer to go back to the purchase.
-      const clearFrom = () => navigation.setParams({ from: undefined });
-      if (justMounted.current) {
-        justMounted.current = false;
-        return clearFrom;
-      }
       getSpendingLimit(db).then((limit) => {
         setSaved(limit);
         setCents(limit.cents);
         setAlert(limit.alert);
         setJustSaved(false);
       });
-      return clearFrom;
+      // Opening it from the menu later must not offer to go back to the purchase.
+      return () => navigation.setParams({ from: undefined });
     }, [db, navigation]),
   );
 
-  const changed = cents !== saved.cents || alert !== saved.alert;
+  const changed = saved !== null && (cents !== saved.cents || alert !== saved.alert);
 
   async function handleSave() {
     const limit = { cents, alert };

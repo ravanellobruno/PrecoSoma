@@ -1,11 +1,5 @@
 import { SavedNamesScreen } from '@/components/saved-names-screen';
-import {
-  addProduct,
-  deleteProduct,
-  listProducts,
-  listProductsSync,
-  renameProduct,
-} from '@/db';
+import { addProduct, deleteProduct, listProducts, renameProduct } from '@/db';
 
 // Same limit as the description field of an item.
 const MAX_PRODUCT_LENGTH = 80;
@@ -24,7 +18,6 @@ export default function ProductsScreen() {
   return (
     <SavedNamesScreen
       list={listProducts}
-      listSync={listProductsSync}
       add={addProduct}
       rename={renameProduct}
       remove={(db, product) => deleteProduct(db, product.id)}

@@ -64,8 +64,6 @@ function viewNames(options: Option[], search: string, order: NameOrder): Option[
 
 type Props = {
   list: (db: SQLiteDatabase) => Promise<Option[]>;
-  /** Same as `list`, read synchronously for the first render (see `getCurrentPurchaseSync`). */
-  listSync: (db: SQLiteDatabase) => Option[];
   /** Resolves false when the name is already saved. */
   add: (db: SQLiteDatabase, name: string) => Promise<boolean>;
   /** Resolves false when another one already has the new name. */
@@ -91,7 +89,6 @@ type Props = {
 /** Lists saved names (places, products) to add, rename and delete. */
 export function SavedNamesScreen({
   list,
-  listSync,
   add,
   rename,
   remove,
@@ -101,7 +98,7 @@ export function SavedNamesScreen({
 }: Props) {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
-  const [options, setOptions] = useState(() => listSync(db));
+  const [options, setOptions] = useState<Option[]>([]);
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<Option | null>(null);
   const [search, setSearch] = useState('');
@@ -109,8 +106,6 @@ export function SavedNamesScreen({
   const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
   const listRef = useRef<FlatList<Option>>(null);
-  // The first focus comes right after the synchronous read; reloading then would only render again.
-  const justMounted = useRef(true);
 
   const load = useCallback(async () => {
     setOptions(await list(db));
@@ -118,10 +113,6 @@ export function SavedNamesScreen({
 
   useFocusEffect(
     useCallback(() => {
-      if (justMounted.current) {
-        justMounted.current = false;
-        return;
-      }
       load();
     }, [load]),
   );

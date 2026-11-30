@@ -19,10 +19,8 @@ import {
   ensureCurrentPurchaseId,
   finishPurchase,
   getCurrentPurchase,
-  getCurrentPurchaseSync,
   getSpendingLimit,
   listItems,
-  listItemsSync,
   totalCents,
   updateItem,
   updatePurchase,
@@ -39,13 +37,8 @@ export default function CurrentPurchaseScreen() {
   // Set by the camera screen to hand over to typing ("Digitar preço"); changes on every use.
   const { focusPrice } = useLocalSearchParams<{ focusPrice?: string }>();
 
-  // Read synchronously, so the screen mounts once and complete (see `getCurrentPurchaseSync`).
-  const [initial] = useState(() => {
-    const current = getCurrentPurchaseSync(db);
-    return { purchase: current, items: current === null ? [] : listItemsSync(db, current.id) };
-  });
-  const [purchase, setPurchase] = useState<Purchase | null>(initial.purchase);
-  const [items, setItems] = useState<Item[]>(initial.items);
+  const [purchase, setPurchase] = useState<Purchase | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
   const [editing, setEditing] = useState<Item | null>(null);
   // Changes whenever the fields must show another purchase; starting one by typing must not.
   const [fieldsKey, setFieldsKey] = useState(0);
