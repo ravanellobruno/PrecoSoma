@@ -130,7 +130,7 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
                 onClear={() => changePlace('')}
                 placeholder="Nome do local"
               />
-              <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
+              <Suggestions suggestions={autocomplete.suggestions} loading={autocomplete.loading} onChoose={autocomplete.choose} />
 
               <Text style={styles.fieldLabel}>Produto</Text>
               <AutocompleteInput
@@ -147,6 +147,7 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
               />
               <Suggestions
                 suggestions={productAutocomplete.suggestions}
+                loading={productAutocomplete.loading}
                 onChoose={productAutocomplete.choose}
               />
 

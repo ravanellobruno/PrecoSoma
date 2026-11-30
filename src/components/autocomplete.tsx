@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { Loader } from '@/components/loader';
 import { fadeIn, motionFill } from '@/components/motion';
 import { listPlaces, listProducts } from '@/db';
 import { normalize } from '@/lib/history-list';
@@ -60,7 +61,8 @@ export function useAutocomplete(
   list: SavedList,
 ) {
   const db = useSQLiteContext();
-  const [options, setOptions] = useState<Option[]>([]);
+  // Null until the first load ends; later loads keep the previous names on screen meanwhile.
+  const [options, setOptions] = useState<Option[] | null>(null);
   const [focused, setFocused] = useState(false);
 
   function choose(name: string) {
@@ -69,7 +71,9 @@ export function useAutocomplete(
   }
 
   return {
-    suggestions: focused ? suggest(options, value) : [],
+    suggestions: focused && options !== null ? suggest(options, value) : [],
+    /** Text typed before the saved names have loaded: only the loader shows until they do. */
+    loading: focused && options === null && value.trim() !== '',
     choose,
     inputProps: {
       // Loaded on every focus, so names added meanwhile always show up.
@@ -182,21 +186,29 @@ type SavedListButtonProps = {
 /** Arrow that opens every saved name, in alphabetical order, to pick one. */
 export function SavedListButton({ list, value, onChoose }: SavedListButtonProps) {
   const db = useSQLiteContext();
-  // Loaded each time the list opens, so names added meanwhile always show up.
+  const [isOpen, setIsOpen] = useState(false);
+  // Loaded each time the list opens, so names added meanwhile always show up; null while loading.
   const [options, setOptions] = useState<Option[] | null>(null);
   const [search, setSearch] = useState('');
 
+  // Opens at once, with only the loader until the whole list has loaded.
   async function open() {
     Keyboard.dismiss();
     setSearch('');
+    setOptions(null);
+    setIsOpen(true);
     const loaded = await list.load(db);
     setOptions(
       loaded.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })),
     );
   }
 
+  function close() {
+    setIsOpen(false);
+  }
+
   function choose(name: string) {
-    setOptions(null);
+    close();
     onChoose(name);
   }
 
@@ -219,18 +231,20 @@ export function SavedListButton({ list, value, onChoose }: SavedListButtonProps)
         />
       </Pressable>
 
-      {options && (
-        <Modal transparent animationType="none" onRequestClose={() => setOptions(null)}>
+      {isOpen && (
+        <Modal transparent animationType="none" onRequestClose={close}>
           <Animated.View entering={fadeIn} style={motionFill}>
             <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
               <Pressable
                 accessibilityLabel="Fechar"
                 style={StyleSheet.absoluteFill}
-                onPress={() => setOptions(null)}
+                onPress={close}
               />
               <View style={styles.menu}>
-                <Text style={styles.menuTitle}>{list.title}</Text>
-                {options.length > 0 && (
+                {/* While loading, only the loader: the title and the rest come with the list. */}
+                {options === null && <Loader />}
+                {options !== null && <Text style={styles.menuTitle}>{list.title}</Text>}
+                {options !== null && options.length > 0 && (
                   <View style={styles.menuSearch}>
                     <SymbolView
                       name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
@@ -262,7 +276,7 @@ export function SavedListButton({ list, value, onChoose }: SavedListButtonProps)
                     )}
                   </View>
                 )}
-                {options.length === 0 ? (
+                {options === null ? null : options.length === 0 ? (
                   <Text style={styles.menuEmpty}>{list.emptyText}</Text>
                 ) : shown.length === 0 ? (
                   <Text style={styles.menuEmpty}>Nada encontrado.</Text>
@@ -315,13 +329,23 @@ export const openFieldStyle = { borderColor: colors.primary } as const;
 /** The names suggested for a field; renders nothing when there are none. */
 export function Suggestions({
   suggestions,
+  loading,
   onChoose,
   style,
 }: {
   suggestions: Option[];
+  /** From `useAutocomplete`: only the loader shows until the saved names have loaded. */
+  loading?: boolean;
   onChoose: (name: string) => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  if (loading && suggestions.length === 0) {
+    return (
+      <View style={[styles.suggestions, styles.suggestionsContent, style]}>
+        <Loader />
+      </View>
+    );
+  }
   if (suggestions.length === 0) return null;
   return (
     // Scrolls when it gets less room than it needs: it shrinks before the fields around it do.

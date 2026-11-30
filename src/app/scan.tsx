@@ -531,7 +531,7 @@ function AddItemModal({
                 )}
                 <SavedListButton {...autocomplete.listProps} />
               </View>
-              <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
+              <Suggestions suggestions={autocomplete.suggestions} loading={autocomplete.loading} onChoose={autocomplete.choose} />
 
               <View style={styles.actions}>
                 <Button label="Voltar" variant="outline" onPress={onClose} style={styles.action} />

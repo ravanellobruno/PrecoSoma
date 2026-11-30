@@ -82,6 +82,7 @@ export function PurchaseFields({ purchasedAt, place, onChangeDate, onChangePlace
       {/* Wider than the place field, so longer names fit, and lined up with its right edge. */}
       <Suggestions
         suggestions={autocomplete.suggestions}
+        loading={autocomplete.loading}
         onChoose={autocomplete.choose}
         style={styles.suggestions}
       />

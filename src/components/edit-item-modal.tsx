@@ -129,7 +129,7 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
                 )}
                 <SavedListButton {...autocomplete.listProps} />
               </View>
-              <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
+              <Suggestions suggestions={autocomplete.suggestions} loading={autocomplete.loading} onChoose={autocomplete.choose} />
 
               <View style={styles.actions}>
                 <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />

@@ -16,6 +16,7 @@ import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
+import { Loader } from '@/components/loader';
 import { ItemRow } from '@/components/item-row';
 import { PurchaseFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
@@ -61,6 +62,8 @@ export default function PurchaseDetailScreen() {
   // "Atualizar" is confirmed. Items added here get a negative id until they are stored.
   const [savedItems, setSavedItems] = useState<Item[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+  // False until the list has loaded for the first time: until then only the loader shows.
+  const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState<{ purchasedAt?: number; place?: string | null }>({});
   const [editing, setEditing] = useState<Item | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -73,6 +76,7 @@ export default function PurchaseDetailScreen() {
     setPurchase(await getPurchase(db, purchaseId));
     setSavedItems(stored);
     setItems(stored);
+    setReady(true);
     setDraft({});
   }, [db, purchaseId]);
 
@@ -239,10 +243,14 @@ export default function PurchaseDetailScreen() {
         keyExtractor={(item) => String(item.id)}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
-          <EmptyState
-            title="Nenhum item nesta compra"
-            hint="Digite o preço abaixo e toque em Adicionar."
-          />
+          !ready ? (
+            <Loader />
+          ) : (
+            <EmptyState
+              title="Nenhum item nesta compra"
+              hint="Digite o preço abaixo e toque em Adicionar."
+            />
+          )
         }
         renderItem={({ item }) => (
           <ItemRow

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/button';
 import { Checkbox } from '@/components/checkbox';
 import { EmptyState } from '@/components/empty-state';
+import { Loader } from '@/components/loader';
 import {
   countFilters,
   FiltersButton,
@@ -38,10 +39,13 @@ export default function HistoryScreen() {
   const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
   const listRef = useRef<FlatList<PurchaseSummary>>(null);
+  // False until the list has loaded for the first time: until then only the loader shows.
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     const list = await listFinishedPurchases(db);
     setPurchases(list);
+    setLoaded(true);
     // Drop selections of purchases that no longer exist (e.g. deleted from their own screen).
     setSelectedIds((ids) => ids.filter((id) => list.some((p) => p.id === id)));
   }, [db]);
@@ -173,7 +177,9 @@ export default function HistoryScreen() {
         data={pageItems}
         keyExtractor={(p) => String(p.id)}
         ListEmptyComponent={
-          purchases.length === 0 ? (
+          !loaded ? (
+            <Loader />
+          ) : purchases.length === 0 ? (
             <EmptyState
               title="Nenhuma compra finalizada"
               hint="As compras finalizadas aparecem aqui com a data."

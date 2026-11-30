@@ -137,6 +137,7 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
       {/* Below the description, lined up with its left edge; wider so longer names fit. */}
       <Suggestions
         suggestions={autocomplete.suggestions}
+        loading={autocomplete.loading}
         onChoose={autocomplete.choose}
         style={styles.suggestions}
       />

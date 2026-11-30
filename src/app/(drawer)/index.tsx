@@ -9,6 +9,7 @@ import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
+import { Loader } from '@/components/loader';
 import { ItemRow } from '@/components/item-row';
 import { PurchaseFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
@@ -39,6 +40,8 @@ export default function CurrentPurchaseScreen() {
 
   const [purchase, setPurchase] = useState<Purchase | null>(null);
   const [items, setItems] = useState<Item[]>([]);
+  // False until the list has loaded for the first time: until then only the loader shows.
+  const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
   // Changes whenever the fields must show another purchase; starting one by typing must not.
   const [fieldsKey, setFieldsKey] = useState(0);
@@ -54,6 +57,7 @@ export default function CurrentPurchaseScreen() {
     const list = current === null ? [] : await listItems(db, current.id);
     setPurchase(current);
     setItems(list);
+    setLoaded(true);
     if (reloadFields) setFieldsKey((key) => key + 1);
 
     // Warns once, when the total goes from below the limit to it or above (by adding or editing
@@ -198,14 +202,18 @@ export default function CurrentPurchaseScreen() {
         keyExtractor={(item) => String(item.id)}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
-          <EmptyState
-            title="Nenhum produto ainda"
-            hint={
-              Platform.OS !== 'web'
-                ? 'Leia o preço pela câmera ou digite abaixo e toque em Adicionar.'
-                : 'Informe o preço abaixo e toque em Adicionar.'
-            }
-          />
+          !loaded ? (
+            <Loader />
+          ) : (
+            <EmptyState
+              title="Nenhum produto ainda"
+              hint={
+                Platform.OS !== 'web'
+                  ? 'Leia o preço pela câmera ou digite abaixo e toque em Adicionar.'
+                  : 'Informe o preço abaixo e toque em Adicionar.'
+              }
+            />
+          )
         }
         renderItem={({ item }) => (
           <ItemRow

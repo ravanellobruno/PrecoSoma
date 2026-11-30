@@ -20,6 +20,7 @@ import type { Option } from '@/components/autocomplete';
 import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EmptyState } from '@/components/empty-state';
+import { Loader } from '@/components/loader';
 import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
 import { fadeIn, motionFill } from '@/components/motion';
@@ -101,6 +102,8 @@ export function SavedNamesScreen({
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [options, setOptions] = useState<Option[]>([]);
+  // False until the list has loaded for the first time: until then only the loader shows.
+  const [loaded, setLoaded] = useState(false);
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<Option | null>(null);
   const [search, setSearch] = useState('');
@@ -111,6 +114,7 @@ export function SavedNamesScreen({
 
   const load = useCallback(async () => {
     setOptions(await list(db));
+    setLoaded(true);
   }, [db, list]);
 
   useFocusEffect(
@@ -268,7 +272,9 @@ export function SavedNamesScreen({
         keyExtractor={(o) => String(o.id)}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
-          options.length === 0 ? (
+          !loaded ? (
+            <Loader />
+          ) : options.length === 0 ? (
             <EmptyState title={texts.emptyTitle} hint={texts.emptyHint} />
           ) : (
             <EmptyState
