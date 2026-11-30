@@ -18,6 +18,7 @@ import {
   View,
   type TextInputInstance,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -30,6 +31,7 @@ import {
 import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { PriceInput } from '@/components/price-input';
+import { fadeIn, motionFill, slideUp } from '@/components/motion';
 import { addItem } from '@/db';
 import { readBarcode } from '@/lib/barcode';
 import { formatCents } from '@/lib/format';
@@ -471,75 +473,79 @@ function AddItemModal({
   }
 
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
-        <Pressable
-          accessibilityLabel="Fechar"
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-        />
-        <DismissKeyboard style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) }]}>
-          <Text style={styles.selectedValue}>{formatCents(priceCents)}</Text>
+    <Modal transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View entering={fadeIn} style={motionFill}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
+          <Pressable
+            accessibilityLabel="Fechar"
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+          />
+          <Animated.View entering={slideUp}>
+            <DismissKeyboard style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) }]}>
+              <Text style={styles.selectedValue}>{formatCents(priceCents)}</Text>
 
-          <Text style={styles.fieldLabel}>Quantidade</Text>
-          <View style={styles.stepper}>
-            <Pressable
-              accessibilityLabel="Diminuir quantidade"
-              style={styles.stepperButton}
-              onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
-              <Text style={styles.stepperText}>−</Text>
-            </Pressable>
-            <Text style={styles.quantity}>{quantity}</Text>
-            <Pressable
-              accessibilityLabel="Aumentar quantidade"
-              style={styles.stepperButton}
-              onPress={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}>
-              <Text style={styles.stepperText}>+</Text>
-            </Pressable>
-          </View>
+              <Text style={styles.fieldLabel}>Quantidade</Text>
+              <View style={styles.stepper}>
+                <Pressable
+                  accessibilityLabel="Diminuir quantidade"
+                  style={styles.stepperButton}
+                  onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
+                  <Text style={styles.stepperText}>−</Text>
+                </Pressable>
+                <Text style={styles.quantity}>{quantity}</Text>
+                <Pressable
+                  accessibilityLabel="Aumentar quantidade"
+                  style={styles.stepperButton}
+                  onPress={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}>
+                  <Text style={styles.stepperText}>+</Text>
+                </Pressable>
+              </View>
 
-          <Text style={styles.fieldLabel}>Descrição</Text>
-          <View style={[styles.nameField, descriptionOpen && openFieldStyle]}>
-            <TextInput
-              accessibilityLabel="Descrição"
-              style={styles.nameInput}
-              placeholder="Descrição (opcional)"
-              placeholderTextColor={colors.textSecondary}
-              value={description}
-              onChangeText={setDescription}
-              {...autocomplete.inputProps}
-              maxLength={80}
-              autoCorrect={false}
-              returnKeyType="done"
-            />
-            {description.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Apagar descrição"
-                hitSlop={8}
-                onPress={() => setDescription('')}>
-                <SymbolView
-                  name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
-                  tintColor={colors.disabled}
-                  size={20}
+              <Text style={styles.fieldLabel}>Descrição</Text>
+              <View style={[styles.nameField, descriptionOpen && openFieldStyle]}>
+                <TextInput
+                  accessibilityLabel="Descrição"
+                  style={styles.nameInput}
+                  placeholder="Descrição (opcional)"
+                  placeholderTextColor={colors.textSecondary}
+                  value={description}
+                  onChangeText={setDescription}
+                  {...autocomplete.inputProps}
+                  maxLength={80}
+                  autoCorrect={false}
+                  returnKeyType="done"
                 />
-              </Pressable>
-            )}
-            <SavedListButton {...autocomplete.listProps} />
-          </View>
-          <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
+                {description.length > 0 && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Apagar descrição"
+                    hitSlop={8}
+                    onPress={() => setDescription('')}>
+                    <SymbolView
+                      name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
+                      tintColor={colors.disabled}
+                      size={20}
+                    />
+                  </Pressable>
+                )}
+                <SavedListButton {...autocomplete.listProps} />
+              </View>
+              <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
 
-          <View style={styles.actions}>
-            <Button label="Voltar" variant="outline" onPress={onClose} style={styles.action} />
-            <Button
-              label={`Adicionar · ${formatCents(priceCents * quantity)}`}
-              disabled={saving}
-              onPress={handleAdd}
-              style={styles.action}
-            />
-          </View>
-        </DismissKeyboard>
-      </KeyboardAvoidingView>
+              <View style={styles.actions}>
+                <Button label="Voltar" variant="outline" onPress={onClose} style={styles.action} />
+                <Button
+                  label={`Adicionar · ${formatCents(priceCents * quantity)}`}
+                  disabled={saving}
+                  onPress={handleAdd}
+                  style={styles.action}
+                />
+              </View>
+            </DismissKeyboard>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }

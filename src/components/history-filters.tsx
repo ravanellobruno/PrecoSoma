@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -19,6 +20,7 @@ import {
   Suggestions,
   useAutocomplete,
 } from '@/components/autocomplete';
+import { fadeIn, motionFill, slideUp } from '@/components/motion';
 import { pluralize } from '@/lib/format';
 import { startOfDay } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
@@ -91,77 +93,81 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
   const productAutocomplete = useAutocomplete(filters.product, changeProduct, PRODUCTS);
 
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
-        <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <DismissKeyboard style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          <Text style={styles.title}>Filtros</Text>
+    <Modal transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View entering={fadeIn} style={motionFill}>
+        <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
+          <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Animated.View entering={slideUp}>
+            <DismissKeyboard style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+              <Text style={styles.title}>Filtros</Text>
 
-          <Text style={styles.fieldLabel}>Período</Text>
-          <View style={styles.row}>
-            <RangeField
-              label="De"
-              value={filters.from}
-              onChange={(from) => set({ from })}
-              maximumDate={filters.to}
-            />
-            <RangeField
-              label="Até"
-              value={filters.to}
-              onChange={(to) => set({ to })}
-              minimumDate={filters.from}
-            />
-          </View>
+              <Text style={styles.fieldLabel}>Período</Text>
+              <View style={styles.row}>
+                <RangeField
+                  label="De"
+                  value={filters.from}
+                  onChange={(from) => set({ from })}
+                  maximumDate={filters.to}
+                />
+                <RangeField
+                  label="Até"
+                  value={filters.to}
+                  onChange={(to) => set({ to })}
+                  minimumDate={filters.from}
+                />
+              </View>
 
-          <Text style={styles.fieldLabel}>Local</Text>
-          <AutocompleteInput
-            accessibilityLabel="Filtrar por local da compra"
-            style={styles.placeBox}
-            inputStyle={styles.placeInput}
-            value={filters.place}
-            onChangeText={changePlace}
-            {...autocomplete.inputProps}
-            open={autocomplete.suggestions.length > 0}
-            listProps={autocomplete.listProps}
-            onClear={() => changePlace('')}
-            placeholder="Nome do local"
-          />
-          <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
+              <Text style={styles.fieldLabel}>Local</Text>
+              <AutocompleteInput
+                accessibilityLabel="Filtrar por local da compra"
+                style={styles.placeBox}
+                inputStyle={styles.placeInput}
+                value={filters.place}
+                onChangeText={changePlace}
+                {...autocomplete.inputProps}
+                open={autocomplete.suggestions.length > 0}
+                listProps={autocomplete.listProps}
+                onClear={() => changePlace('')}
+                placeholder="Nome do local"
+              />
+              <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
 
-          <Text style={styles.fieldLabel}>Produto</Text>
-          <AutocompleteInput
-            accessibilityLabel="Filtrar por produto"
-            style={styles.placeBox}
-            inputStyle={styles.placeInput}
-            value={filters.product}
-            onChangeText={changeProduct}
-            {...productAutocomplete.inputProps}
-            open={productAutocomplete.suggestions.length > 0}
-            listProps={productAutocomplete.listProps}
-            onClear={() => changeProduct('')}
-            placeholder="Nome do produto"
-          />
-          <Suggestions
-            suggestions={productAutocomplete.suggestions}
-            onChoose={productAutocomplete.choose}
-          />
+              <Text style={styles.fieldLabel}>Produto</Text>
+              <AutocompleteInput
+                accessibilityLabel="Filtrar por produto"
+                style={styles.placeBox}
+                inputStyle={styles.placeInput}
+                value={filters.product}
+                onChangeText={changeProduct}
+                {...productAutocomplete.inputProps}
+                open={productAutocomplete.suggestions.length > 0}
+                listProps={productAutocomplete.listProps}
+                onClear={() => changeProduct('')}
+                placeholder="Nome do produto"
+              />
+              <Suggestions
+                suggestions={productAutocomplete.suggestions}
+                onChoose={productAutocomplete.choose}
+              />
 
-          <View style={styles.actions}>
-            <Button
-              label="Limpar"
-              variant="outline"
-              disabled={countFilters(filters) === 0}
-              onPress={() => onChange(NO_FILTERS)}
-              style={styles.action}
-            />
-            <Button
-              label={`Ver ${pluralize(resultCount, 'compra', 'compras')}`}
-              onPress={onClose}
-              style={styles.action}
-            />
-          </View>
-        </DismissKeyboard>
-      </KeyboardAvoidingView>
+              <View style={styles.actions}>
+                <Button
+                  label="Limpar"
+                  variant="outline"
+                  disabled={countFilters(filters) === 0}
+                  onPress={() => onChange(NO_FILTERS)}
+                  style={styles.action}
+                />
+                <Button
+                  label={`Ver ${pluralize(resultCount, 'compra', 'compras')}`}
+                  onPress={onClose}
+                  style={styles.action}
+                />
+              </View>
+            </DismissKeyboard>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }

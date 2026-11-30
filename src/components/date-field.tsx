@@ -11,9 +11,11 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
+import { fadeIn, motionFill, slideUp } from '@/components/motion';
 import { formatDate, formatTime } from '@/lib/format';
 import { colors, radius } from '@/theme';
 
@@ -145,28 +147,32 @@ function Picker({ title, value, mode, minimumDate, maximumDate, onPick, onClose 
   }
 
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          <Text style={styles.title}>{title}</Text>
-          <View style={styles.pickerBox}>
-            <DateTimePicker
-              value={draft}
-              mode={mode}
-              display={mode === 'date' ? 'inline' : 'spinner'}
-              {...range}
-              locale="pt_BR"
-              accentColor={colors.primary}
-              onValueChange={(_, date) => setDraft(date)}
-            />
-          </View>
-          <View style={styles.actions}>
-            <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />
-            <Button label="OK" onPress={() => onPick(draft)} style={styles.action} />
-          </View>
+    <Modal transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View entering={fadeIn} style={motionFill}>
+        <View style={styles.backdrop}>
+          <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Animated.View entering={slideUp}>
+            <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+              <Text style={styles.title}>{title}</Text>
+              <View style={styles.pickerBox}>
+                <DateTimePicker
+                  value={draft}
+                  mode={mode}
+                  display={mode === 'date' ? 'inline' : 'spinner'}
+                  {...range}
+                  locale="pt_BR"
+                  accentColor={colors.primary}
+                  onValueChange={(_, date) => setDraft(date)}
+                />
+              </View>
+              <View style={styles.actions}>
+                <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />
+                <Button label="OK" onPress={() => onPick(draft)} style={styles.action} />
+              </View>
+            </View>
+          </Animated.View>
         </View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

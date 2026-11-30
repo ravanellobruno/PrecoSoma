@@ -3,6 +3,7 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 
 import { DATABASE_NAME, migrate } from '@/db';
+import { MOTION_MS } from '@/components/motion';
 import { colors } from '@/theme';
 
 export default function RootLayout() {
@@ -19,6 +20,10 @@ export default function RootLayout() {
           headerTintColor: colors.primary,
           headerTitleStyle: { color: colors.text },
           headerBackButtonDisplayMode: 'minimal',
+          // A quick fade: Android's default push animation takes 450 ms (the fade, 150 ms), and its
+          // length cannot be set there; on iOS it can.
+          animation: 'fade',
+          animationDuration: MOTION_MS,
         }}>
         <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
         <Stack.Screen name="purchase/[id]" options={{ title: 'Compra' }} />

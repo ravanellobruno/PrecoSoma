@@ -1,7 +1,9 @@
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated from 'react-native-reanimated';
 
+import { fadeIn, motionFill } from '@/components/motion';
 import { colors, radius } from '@/theme';
 
 type Option<T extends string> = { value: T; label: string };
@@ -44,43 +46,45 @@ export function Select<T extends string>({ label, value, options, onChange, styl
       </Pressable>
 
       {open && (
-        <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-          <View style={styles.backdrop}>
-            <Pressable
-              accessibilityLabel="Fechar"
-              style={StyleSheet.absoluteFill}
-              onPress={() => setOpen(false)}
-            />
-            <View style={styles.menu}>
-              <Text style={styles.title}>{label}</Text>
-              {options.map((option) => {
-                const selected = option.value === value;
-                return (
-                  <Pressable
-                    key={option.value}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
-                    style={({ pressed }) => [
-                      styles.option,
-                      selected && styles.optionSelected,
-                      pressed && styles.pressed,
-                    ]}
-                    onPress={() => choose(option.value)}>
-                    <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
-                      {option.label}
-                    </Text>
-                    {selected && (
-                      <SymbolView
-                        name={{ ios: 'checkmark', android: 'check', web: 'check' }}
-                        tintColor={colors.primary}
-                        size={18}
-                      />
-                    )}
-                  </Pressable>
-                );
-              })}
+        <Modal transparent animationType="none" onRequestClose={() => setOpen(false)}>
+          <Animated.View entering={fadeIn} style={motionFill}>
+            <View style={styles.backdrop}>
+              <Pressable
+                accessibilityLabel="Fechar"
+                style={StyleSheet.absoluteFill}
+                onPress={() => setOpen(false)}
+              />
+              <View style={styles.menu}>
+                <Text style={styles.title}>{label}</Text>
+                {options.map((option) => {
+                  const selected = option.value === value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: selected }}
+                      style={({ pressed }) => [
+                        styles.option,
+                        selected && styles.optionSelected,
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => choose(option.value)}>
+                      <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
+                        {option.label}
+                      </Text>
+                      {selected && (
+                        <SymbolView
+                          name={{ ios: 'checkmark', android: 'check', web: 'check' }}
+                          tintColor={colors.primary}
+                          size={18}
+                        />
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
-          </View>
+          </Animated.View>
         </Modal>
       )}
     </>

@@ -15,7 +15,9 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 
+import { fadeIn, motionFill } from '@/components/motion';
 import { listPlaces, listProducts } from '@/db';
 import { normalize } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
@@ -218,87 +220,89 @@ export function SavedListButton({ list, value, onChoose }: SavedListButtonProps)
       </Pressable>
 
       {options && (
-        <Modal transparent animationType="fade" onRequestClose={() => setOptions(null)}>
-          <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
-            <Pressable
-              accessibilityLabel="Fechar"
-              style={StyleSheet.absoluteFill}
-              onPress={() => setOptions(null)}
-            />
-            <View style={styles.menu}>
-              <Text style={styles.menuTitle}>{list.title}</Text>
-              {options.length > 0 && (
-                <View style={styles.menuSearch}>
-                  <SymbolView
-                    name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
-                    tintColor={colors.textSecondary}
-                    size={16}
-                  />
-                  <TextInput
-                    accessibilityLabel={`Buscar em ${list.title.toLowerCase()}`}
-                    style={styles.input}
-                    value={search}
-                    onChangeText={setSearch}
-                    placeholder="Buscar"
-                    placeholderTextColor={colors.textSecondary}
-                    autoCorrect={false}
-                    returnKeyType="search"
-                  />
-                  {search !== '' && (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Limpar busca"
-                      hitSlop={8}
-                      onPress={() => setSearch('')}>
-                      <SymbolView
-                        name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
-                        tintColor={colors.disabled}
-                        size={16}
-                      />
-                    </Pressable>
-                  )}
-                </View>
-              )}
-              {options.length === 0 ? (
-                <Text style={styles.menuEmpty}>{list.emptyText}</Text>
-              ) : shown.length === 0 ? (
-                <Text style={styles.menuEmpty}>Nada encontrado.</Text>
-              ) : (
-                <ScrollView style={styles.menuOptions} keyboardShouldPersistTaps="handled">
-                  {shown.map((option, index) => {
-                    const selected = normalize(option.name) === current;
-                    return (
-                      <Fragment key={option.id}>
-                        {index > 0 && <View style={styles.separator} />}
-                        <Pressable
-                          accessibilityRole="radio"
-                          accessibilityState={{ checked: selected }}
-                          style={({ pressed }) => [
-                            styles.menuOption,
-                            selected && styles.menuOptionSelected,
-                            pressed && styles.pressed,
-                          ]}
-                          onPress={() => choose(option.name)}>
-                          <Text
-                            style={[styles.menuOptionText, selected && styles.menuOptionTextSelected]}
-                            numberOfLines={1}>
-                            {option.name}
-                          </Text>
-                          {selected && (
-                            <SymbolView
-                              name={{ ios: 'checkmark', android: 'check', web: 'check' }}
-                              tintColor={colors.primary}
-                              size={18}
-                            />
-                          )}
-                        </Pressable>
-                      </Fragment>
-                    );
-                  })}
-                </ScrollView>
-              )}
-            </View>
-          </KeyboardAvoidingView>
+        <Modal transparent animationType="none" onRequestClose={() => setOptions(null)}>
+          <Animated.View entering={fadeIn} style={motionFill}>
+            <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
+              <Pressable
+                accessibilityLabel="Fechar"
+                style={StyleSheet.absoluteFill}
+                onPress={() => setOptions(null)}
+              />
+              <View style={styles.menu}>
+                <Text style={styles.menuTitle}>{list.title}</Text>
+                {options.length > 0 && (
+                  <View style={styles.menuSearch}>
+                    <SymbolView
+                      name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+                      tintColor={colors.textSecondary}
+                      size={16}
+                    />
+                    <TextInput
+                      accessibilityLabel={`Buscar em ${list.title.toLowerCase()}`}
+                      style={styles.input}
+                      value={search}
+                      onChangeText={setSearch}
+                      placeholder="Buscar"
+                      placeholderTextColor={colors.textSecondary}
+                      autoCorrect={false}
+                      returnKeyType="search"
+                    />
+                    {search !== '' && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Limpar busca"
+                        hitSlop={8}
+                        onPress={() => setSearch('')}>
+                        <SymbolView
+                          name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
+                          tintColor={colors.disabled}
+                          size={16}
+                        />
+                      </Pressable>
+                    )}
+                  </View>
+                )}
+                {options.length === 0 ? (
+                  <Text style={styles.menuEmpty}>{list.emptyText}</Text>
+                ) : shown.length === 0 ? (
+                  <Text style={styles.menuEmpty}>Nada encontrado.</Text>
+                ) : (
+                  <ScrollView style={styles.menuOptions} keyboardShouldPersistTaps="handled">
+                    {shown.map((option, index) => {
+                      const selected = normalize(option.name) === current;
+                      return (
+                        <Fragment key={option.id}>
+                          {index > 0 && <View style={styles.separator} />}
+                          <Pressable
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: selected }}
+                            style={({ pressed }) => [
+                              styles.menuOption,
+                              selected && styles.menuOptionSelected,
+                              pressed && styles.pressed,
+                            ]}
+                            onPress={() => choose(option.name)}>
+                            <Text
+                              style={[styles.menuOptionText, selected && styles.menuOptionTextSelected]}
+                              numberOfLines={1}>
+                              {option.name}
+                            </Text>
+                            {selected && (
+                              <SymbolView
+                                name={{ ios: 'checkmark', android: 'check', web: 'check' }}
+                                tintColor={colors.primary}
+                                size={18}
+                              />
+                            )}
+                          </Pressable>
+                        </Fragment>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+              </View>
+            </KeyboardAvoidingView>
+          </Animated.View>
         </Modal>
       )}
     </>

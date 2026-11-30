@@ -1,0 +1,34 @@
+diff --git a/node_modules/react-native-drawer-layout/lib/module/views/Drawer.native.js b/node_modules/react-native-drawer-layout/lib/module/views/Drawer.native.js
+index f463263..555d6aa 100644
+--- a/node_modules/react-native-drawer-layout/lib/module/views/Drawer.native.js
++++ b/node_modules/react-native-drawer-layout/lib/module/views/Drawer.native.js
+@@ -142,9 +142,10 @@ export function Drawer({
+     touchX.value = 0;
+     translationX.value = withSpring(translateX, {
+       velocity,
++      // precoSoma: a near-critically damped spring settles in ~200 ms (the default took ~1 s).
+       stiffness: 1000,
+-      damping: 500,
+-      mass: 3,
++      damping: 70,
++      mass: 1,
+       overshootClamping: true,
+       reduceMotion: ReduceMotion.Never
+     }, finished => runOnJS(onAnimationEnd)(open, finished));
+diff --git a/node_modules/react-native-drawer-layout/src/views/Drawer.native.tsx b/node_modules/react-native-drawer-layout/src/views/Drawer.native.tsx
+index 0c3e038..d51345f 100644
+--- a/node_modules/react-native-drawer-layout/src/views/Drawer.native.tsx
++++ b/node_modules/react-native-drawer-layout/src/views/Drawer.native.tsx
+@@ -200,9 +200,10 @@ export function Drawer({
+         translateX,
+         {
+           velocity,
++          // precoSoma: a near-critically damped spring settles in ~200 ms (the default took ~1 s).
+           stiffness: 1000,
+-          damping: 500,
+-          mass: 3,
++          damping: 70,
++          mass: 1,
+           overshootClamping: true,
+           reduceMotion: ReduceMotion.Never,
+         },

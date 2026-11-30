@@ -13,6 +13,7 @@ import {
   View,
   type TextInputInstance,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Option } from '@/components/autocomplete';
@@ -21,6 +22,7 @@ import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EmptyState } from '@/components/empty-state';
 import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
+import { fadeIn, motionFill } from '@/components/motion';
 import { normalize, paginate, type PageSize } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
 
@@ -376,50 +378,52 @@ function RenameDialog({
   return (
     // Near the top, so the keyboard opens below it and nothing has to move out of its way (on
     // Android that move only happens once the keyboard is fully open, as a jump).
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.backdrop, { paddingTop: insets.top + DIALOG_TOP }]}>
-        <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <DismissKeyboard style={styles.dialog}>
-          <Text style={styles.title}>{title}</Text>
-          <View style={styles.inputBox}>
-            <TextInput
-              ref={input}
-              accessibilityLabel="Nome"
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              maxLength={maxLength}
-              selectTextOnFocus
-              returnKeyType="done"
-              submitBehavior="submit"
-              onSubmitEditing={handleSave}
-            />
-            {name !== '' && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Limpar nome"
-                hitSlop={8}
-                onPress={() => setName('')}>
-                <SymbolView
-                  name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
-                  tintColor={colors.disabled}
-                  size={16}
-                />
-              </Pressable>
-            )}
-          </View>
-          <Text style={styles.hint}>{hint}</Text>
-          <View style={styles.actions}>
-            <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />
-            <Button
-              label="Salvar"
-              disabled={saving || trimmed === ''}
-              onPress={handleSave}
-              style={styles.action}
-            />
-          </View>
-        </DismissKeyboard>
-      </View>
+    <Modal transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View entering={fadeIn} style={motionFill}>
+        <View style={[styles.backdrop, { paddingTop: insets.top + DIALOG_TOP }]}>
+          <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
+          <DismissKeyboard style={styles.dialog}>
+            <Text style={styles.title}>{title}</Text>
+            <View style={styles.inputBox}>
+              <TextInput
+                ref={input}
+                accessibilityLabel="Nome"
+                style={styles.input}
+                value={name}
+                onChangeText={setName}
+                maxLength={maxLength}
+                selectTextOnFocus
+                returnKeyType="done"
+                submitBehavior="submit"
+                onSubmitEditing={handleSave}
+              />
+              {name !== '' && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Limpar nome"
+                  hitSlop={8}
+                  onPress={() => setName('')}>
+                  <SymbolView
+                    name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
+                    tintColor={colors.disabled}
+                    size={16}
+                  />
+                </Pressable>
+              )}
+            </View>
+            <Text style={styles.hint}>{hint}</Text>
+            <View style={styles.actions}>
+              <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />
+              <Button
+                label="Salvar"
+                disabled={saving || trimmed === ''}
+                onPress={handleSave}
+                style={styles.action}
+              />
+            </View>
+          </DismissKeyboard>
+        </View>
+      </Animated.View>
     </Modal>
   );
 }
