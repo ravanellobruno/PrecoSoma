@@ -33,7 +33,7 @@ export type Product = Place;
 
 export const DATABASE_NAME = 'precosoma.db';
 
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 
 /** Schema versioning via PRAGMA user_version. Add `if (version < N)` blocks for future migrations. */
 export async function migrate(db: SQLiteDatabase) {
@@ -89,6 +89,15 @@ export async function migrate(db: SQLiteDatabase) {
       );
       INSERT OR IGNORE INTO products (name)
         SELECT DISTINCT TRIM(description) FROM items WHERE TRIM(COALESCE(description, '')) <> '';
+    `);
+  }
+
+  if (version < 5) {
+    await db.execAsync(`
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      );
     `);
   }
 
@@ -398,4 +407,31 @@ async function addProductsOf(db: SQLiteDatabase, purchaseId: number) {
        WHERE purchase_id = ? AND TRIM(COALESCE(description, '')) <> ''`,
     purchaseId,
   );
+}
+
+/** How much one purchase may reach, and whether reaching it shows an alert. */
+export type SpendingLimit = { cents: number; alert: boolean };
+
+const LIMIT_CENTS_KEY = 'spending_limit_cents';
+const LIMIT_ALERT_KEY = 'spending_limit_alert';
+
+export async function getSpendingLimit(db: SQLiteDatabase): Promise<SpendingLimit> {
+  const rows = await db.getAllAsync<{ key: string; value: string }>(
+    'SELECT key, value FROM settings WHERE key IN (?, ?)',
+    LIMIT_CENTS_KEY,
+    LIMIT_ALERT_KEY,
+  );
+  const value = (key: string) => rows.find((r) => r.key === key)?.value;
+  return {
+    cents: Number(value(LIMIT_CENTS_KEY) ?? 0) || 0,
+    alert: value(LIMIT_ALERT_KEY) === '1',
+  };
+}
+
+export async function setSpendingLimit(db: SQLiteDatabase, limit: SpendingLimit) {
+  await db.withTransactionAsync(async () => {
+    const upsert = 'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)';
+    await db.runAsync(upsert, LIMIT_CENTS_KEY, String(limit.cents));
+    await db.runAsync(upsert, LIMIT_ALERT_KEY, limit.alert ? '1' : '0');
+  });
 }

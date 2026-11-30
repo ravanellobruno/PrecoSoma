@@ -2,6 +2,8 @@ export const colors = {
   background: '#FFFFFF',
   surface: '#F6F8F7',
   border: '#E4E9E6',
+  /** Lines between list rows: a step darker than `border`. */
+  divider: '#DFE4E1',
   text: '#111827',
   textSecondary: '#6B7280',
   primary: '#15803D',

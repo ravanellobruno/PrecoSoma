@@ -193,7 +193,9 @@ export default function PurchaseDetailScreen() {
       behavior="padding"
       keyboardVerticalOffset={headerHeight}
       style={styles.screen}>
-      <DismissKeyboard style={styles.content}>
+      {/* Taps around the fields close the keyboard; the list does that on its own (and a
+          wrapper around it would take its scroll gesture). */}
+      <DismissKeyboard>
         <Stack.Screen
           options={{
             title: purchase ? formatDateTime(purchase.purchased_at) : 'Compra',
@@ -228,41 +230,45 @@ export default function PurchaseDetailScreen() {
           onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
           onChangePlace={(place) => setDraft((d) => ({ ...d, place }))}
         />
-
-        <FlatList
-          style={styles.list}
-          contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
-          data={items}
-          keyExtractor={(item) => String(item.id)}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <EmptyState
-              title="Nenhum item nesta compra"
-              hint="Digite o preço abaixo e toque em Adicionar."
-            />
-          }
-          renderItem={({ item }) => (
-            <ItemRow
-              item={item}
-              onEdit={() => setEditing(item)}
-              onDelete={() => handleDeleteItem(item)}
-            />
-          )}
-        />
-
-        <AddItemForm scanPurchaseId={purchaseId} focusPrice={params.focusPrice} onAdd={addDraftItem} />
-
-        {editing && (
-          <EditItemModal item={editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
-        )}
       </DismissKeyboard>
+
+      <FlatList
+        style={styles.list}
+        contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
+        data={items}
+        keyExtractor={(item) => String(item.id)}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={
+          <EmptyState
+            title="Nenhum item nesta compra"
+            hint="Digite o preço abaixo e toque em Adicionar."
+          />
+        }
+        renderItem={({ item }) => (
+          <ItemRow
+            item={item}
+            onEdit={() => setEditing(item)}
+            onDelete={() => handleDeleteItem(item)}
+          />
+        )}
+      />
+
+      <DismissKeyboard style={styles.formArea}>
+        <AddItemForm scanPurchaseId={purchaseId} focusPrice={params.focusPrice} onAdd={addDraftItem} />
+      </DismissKeyboard>
+
+      {editing && (
+        <EditItemModal item={editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
+      )}
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { flex: 1 },
+  // Lets the form give up height (only its suggestions shrink) when the keyboard leaves too
+  // little room.
+  formArea: { flexShrink: 1 },
   updateButton: { minHeight: 36, paddingHorizontal: 14 },
   deleteLink: { fontSize: 15, fontWeight: '600', color: colors.danger },
   list: { flex: 1 },

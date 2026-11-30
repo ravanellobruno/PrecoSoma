@@ -48,8 +48,11 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
   const descriptionOpen = autocomplete.suggestions.length > 0;
   const [saving, setSaving] = useState(false);
 
+  // Same rule as adding: a price or just a description.
+  const canSave = priceCents > 0 || description.trim() !== '';
+
   async function handleSave() {
-    if (saving || priceCents <= 0) return;
+    if (saving || !canSave) return;
     setSaving(true);
     try {
       await onSave({ description: description.trim() || null, priceCents, quantity });
@@ -128,7 +131,7 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
             <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />
             <Button
               label={`Salvar · ${formatCents(priceCents * quantity)}`}
-              disabled={saving || priceCents <= 0}
+              disabled={saving || !canSave}
               onPress={handleSave}
               style={styles.action}
             />

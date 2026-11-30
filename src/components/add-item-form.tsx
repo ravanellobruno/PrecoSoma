@@ -56,9 +56,11 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
   }, [focusPrice]);
 
   const lineTotal = priceCents * quantity;
+  // A price or just a description is enough: the price can be filled in later by editing it.
+  const canAdd = priceCents > 0 || description.trim() !== '';
 
   async function handleAdd() {
-    if (priceCents <= 0) return;
+    if (!canAdd) return;
     await onAdd({ description: description.trim() || null, priceCents, quantity });
     setPriceCents(0);
     setQuantity(1);
@@ -128,7 +130,7 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
         />
         <Button
           label={priceCents > 0 ? `Adicionar · ${formatCents(lineTotal)}` : 'Adicionar'}
-          disabled={priceCents <= 0}
+          disabled={!canAdd}
           onPress={handleAdd}
         />
       </View>

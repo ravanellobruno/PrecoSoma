@@ -103,7 +103,7 @@ export function SavedNamesScreen({
   const [editing, setEditing] = useState<Option | null>(null);
   const [search, setSearch] = useState('');
   const [order, setOrder] = useState<NameOrder>('newest');
-  const [pageSize, setPageSize] = useState<PageSize>('10');
+  const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
   const listRef = useRef<FlatList<Option>>(null);
 
@@ -179,62 +179,30 @@ export function SavedNamesScreen({
   }
 
   return (
-    <DismissKeyboard style={styles.screen}>
-      <View style={styles.addRow}>
-        <View style={[styles.inputBox, styles.addInput]}>
-          <TextInput
-            accessibilityLabel={texts.inputLabel}
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder={texts.inputLabel}
-            placeholderTextColor={colors.textSecondary}
-            maxLength={maxLength}
-            returnKeyType="done"
-            submitBehavior="submit"
-            onSubmitEditing={handleAdd}
-          />
-          {name !== '' && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Limpar ${texts.inputLabel.toLowerCase()}`}
-              hitSlop={8}
-              onPress={() => setName('')}>
-              <SymbolView
-                name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
-                tintColor={colors.disabled}
-                size={16}
-              />
-            </Pressable>
-          )}
-        </View>
-        <Button label="Adicionar" disabled={trimmed === ''} onPress={handleAdd} />
-      </View>
-
-      {options.length > 0 && (
-        <View style={styles.toolbar}>
-          <View style={[styles.inputBox, styles.searchBox]}>
-            <SymbolView
-              name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
-              tintColor={colors.textSecondary}
-              size={16}
-            />
+    <View style={styles.screen}>
+      {/* Taps around the fields close the keyboard; the list does that on its own (and a wrapper
+          around it would take its scroll gesture). */}
+      <DismissKeyboard>
+        <View style={styles.addRow}>
+          <View style={[styles.inputBox, styles.addInput]}>
             <TextInput
-              accessibilityLabel="Buscar por nome"
-              style={styles.searchInput}
-              value={search}
-              onChangeText={changeSearch}
-              placeholder="Buscar"
+              accessibilityLabel={texts.inputLabel}
+              style={styles.input}
+              value={name}
+              onChangeText={setName}
+              placeholder={texts.inputLabel}
               placeholderTextColor={colors.textSecondary}
-              autoCorrect={false}
-              returnKeyType="search"
+              maxLength={maxLength}
+              returnKeyType="done"
+              submitBehavior="submit"
+              onSubmitEditing={handleAdd}
             />
-            {search !== '' && (
+            {name !== '' && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Limpar busca"
+                accessibilityLabel={`Limpar ${texts.inputLabel.toLowerCase()}`}
                 hitSlop={8}
-                onPress={() => changeSearch('')}>
+                onPress={() => setName('')}>
                 <SymbolView
                   name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
                   tintColor={colors.disabled}
@@ -243,15 +211,52 @@ export function SavedNamesScreen({
               </Pressable>
             )}
           </View>
-          <Select
-            label="Ordem"
-            value={order}
-            options={ORDER_OPTIONS}
-            onChange={changeOrder}
-            style={styles.orderSelect}
-          />
+          <Button label="Adicionar" disabled={trimmed === ''} onPress={handleAdd} />
         </View>
-      )}
+
+        {options.length > 0 && (
+          <View style={styles.toolbar}>
+            <View style={[styles.inputBox, styles.searchBox]}>
+              <SymbolView
+                name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+                tintColor={colors.textSecondary}
+                size={16}
+              />
+              <TextInput
+                accessibilityLabel="Buscar por nome"
+                style={styles.searchInput}
+                value={search}
+                onChangeText={changeSearch}
+                placeholder="Buscar"
+                placeholderTextColor={colors.textSecondary}
+                autoCorrect={false}
+                returnKeyType="search"
+              />
+              {search !== '' && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Limpar busca"
+                  hitSlop={8}
+                  onPress={() => changeSearch('')}>
+                  <SymbolView
+                    name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
+                    tintColor={colors.disabled}
+                    size={16}
+                  />
+                </Pressable>
+              )}
+            </View>
+            <Select
+              label="Ordem"
+              value={order}
+              options={ORDER_OPTIONS}
+              onChange={changeOrder}
+              style={styles.orderSelect}
+            />
+          </View>
+        )}
+
+      </DismissKeyboard>
 
       <FlatList
         ref={listRef}
@@ -332,7 +337,7 @@ export function SavedNamesScreen({
           onClose={() => setEditing(null)}
         />
       )}
-    </DismissKeyboard>
+    </View>
   );
 }
 

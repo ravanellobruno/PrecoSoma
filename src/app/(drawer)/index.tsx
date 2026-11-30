@@ -1,4 +1,4 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
@@ -19,6 +19,7 @@ import {
   ensureCurrentPurchaseId,
   finishPurchase,
   getCurrentPurchase,
+  getSpendingLimit,
   listItems,
   totalCents,
   updateItem,
@@ -44,12 +45,44 @@ export default function CurrentPurchaseScreen() {
   // Saves of the date/place run one after the other, so the last text typed is the one stored.
   const saveQueue = useRef(Promise.resolve());
 
+  // The total last shown, and of which purchase, to notice when it goes over the spending limit.
+  const lastTotal = useRef<{ purchaseId: number | null; cents: number } | null>(null);
+
   // `reloadFields` makes the date/place fields start over from the stored purchase.
   const refresh = useCallback(async (reloadFields = false) => {
     const current = await getCurrentPurchase(db);
+    const list = current === null ? [] : await listItems(db, current.id);
     setPurchase(current);
-    setItems(current === null ? [] : await listItems(db, current.id));
+    setItems(list);
     if (reloadFields) setFieldsKey((key) => key + 1);
+
+    // Warns once, when the total goes from below the limit to it or above (by adding or editing
+    // items, here or on the camera screen); buying goes on either way.
+    const previous = lastTotal.current;
+    const next = { purchaseId: current?.id ?? null, cents: totalCents(list) };
+    lastTotal.current = next;
+    // A purchase started just now (by its first item) comes from R$ 0,00; another one (the last
+    // was finished) is not compared.
+    const before =
+      previous === null
+        ? null
+        : previous.purchaseId === next.purchaseId
+          ? previous.cents
+          : previous.purchaseId === null
+            ? 0
+            : null;
+    if (before === null) return;
+    const limit = await getSpendingLimit(db);
+    if (limit.alert && limit.cents > 0 && before < limit.cents && next.cents >= limit.cents) {
+      Alert.alert(
+        'Limite de gastos atingido',
+        `A compra chegou a ${formatCents(next.cents)}. O limite é de ${formatCents(limit.cents)}.`,
+        [
+          { text: 'Aumentar saldo', onPress: () => router.navigate('/limit?from=purchase') },
+          { text: 'OK', style: 'cancel' },
+        ],
+      );
+    }
   }, [db]);
 
   // Reload whenever the screen is shown (e.g. after returning from the history).
@@ -131,7 +164,9 @@ export default function CurrentPurchaseScreen() {
       behavior="padding"
       keyboardVerticalOffset={headerHeight}
       style={styles.screen}>
-      <DismissKeyboard style={styles.content}>
+      {/* Taps around the fields close the keyboard; the list does that on its own (and a
+          wrapper around it would take its scroll gesture). */}
+      <DismissKeyboard>
         <TotalCard
           totalCents={total}
           itemCount={items.length}
@@ -154,32 +189,34 @@ export default function CurrentPurchaseScreen() {
           onChangeDate={(purchasedAt) => handleChangePurchase({ purchasedAt })}
           onChangePlace={(place) => handleChangePurchase({ place })}
         />
+      </DismissKeyboard>
 
-        <FlatList
-          style={styles.list}
-          contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
-          data={items}
-          keyExtractor={(item) => String(item.id)}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <EmptyState
-              title="Nenhum produto ainda"
-              hint={
-                Platform.OS !== 'web'
-                  ? 'Leia o preço pela câmera ou digite abaixo e toque em Adicionar.'
-                  : 'Informe o preço abaixo e toque em Adicionar.'
-              }
-            />
-          }
-          renderItem={({ item }) => (
-            <ItemRow
-              item={item}
-              onEdit={() => setEditing(item)}
-              onDelete={() => handleDelete(item)}
-            />
-          )}
-        />
+      <FlatList
+        style={styles.list}
+        contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
+        data={items}
+        keyExtractor={(item) => String(item.id)}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={
+          <EmptyState
+            title="Nenhum produto ainda"
+            hint={
+              Platform.OS !== 'web'
+                ? 'Leia o preço pela câmera ou digite abaixo e toque em Adicionar.'
+                : 'Informe o preço abaixo e toque em Adicionar.'
+            }
+          />
+        }
+        renderItem={({ item }) => (
+          <ItemRow
+            item={item}
+            onEdit={() => setEditing(item)}
+            onDelete={() => handleDelete(item)}
+          />
+        )}
+      />
 
+      <DismissKeyboard style={styles.formArea}>
         <AddItemForm
           focusPrice={focusPrice}
           onAdd={async (item) => {
@@ -187,18 +224,20 @@ export default function CurrentPurchaseScreen() {
             await refresh();
           }}
         />
-
-        {editing && (
-          <EditItemModal item={editing} onSave={handleSave} onClose={() => setEditing(null)} />
-        )}
       </DismissKeyboard>
+
+      {editing && (
+        <EditItemModal item={editing} onSave={handleSave} onClose={() => setEditing(null)} />
+      )}
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingTop: 4, backgroundColor: colors.background },
-  content: { flex: 1 },
+  // Lets the form give up height (only its suggestions shrink) when the keyboard leaves too
+  // little room.
+  formArea: { flexShrink: 1 },
 
   finishButton: { minHeight: 36, paddingHorizontal: 14 },
 
