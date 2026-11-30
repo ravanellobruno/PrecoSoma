@@ -6,6 +6,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
+import { LoadingScreen } from '@/components/loading-screen';
 import { PriceInput } from '@/components/price-input';
 import { getSpendingLimit, setSpendingLimit, type SpendingLimit } from '@/db';
 import { colors, radius } from '@/theme';
@@ -50,6 +51,8 @@ export default function LimitScreen() {
     }
     setJustSaved(true);
   }
+
+  if (saved === null) return <LoadingScreen />;
 
   return (
     <DismissKeyboard style={styles.screen}>

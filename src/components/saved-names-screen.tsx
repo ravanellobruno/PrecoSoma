@@ -19,6 +19,7 @@ import type { Option } from '@/components/autocomplete';
 import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EmptyState } from '@/components/empty-state';
+import { LoadingScreen } from '@/components/loading-screen';
 import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
 import { normalize, paginate, type PageSize } from '@/lib/history-list';
@@ -106,9 +107,12 @@ export function SavedNamesScreen({
   const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
   const listRef = useRef<FlatList<Option>>(null);
+  // False until the names were loaded for the first time.
+  const [ready, setReady] = useState(false);
 
   const load = useCallback(async () => {
     setOptions(await list(db));
+    setReady(true);
   }, [db, list]);
 
   useFocusEffect(
@@ -177,6 +181,8 @@ export function SavedNamesScreen({
       },
     ]);
   }
+
+  if (!ready) return <LoadingScreen />;
 
   return (
     <View style={styles.screen}>

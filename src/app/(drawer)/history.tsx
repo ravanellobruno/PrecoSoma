@@ -14,6 +14,7 @@ import {
   NO_FILTERS,
   type Filters,
 } from '@/components/history-filters';
+import { LoadingScreen } from '@/components/loading-screen';
 import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
 import { deletePurchases, listFinishedPurchases, type PurchaseSummary } from '@/db';
@@ -38,10 +39,13 @@ export default function HistoryScreen() {
   const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
   const listRef = useRef<FlatList<PurchaseSummary>>(null);
+  // False until the purchases were loaded for the first time.
+  const [ready, setReady] = useState(false);
 
   const load = useCallback(async () => {
     const list = await listFinishedPurchases(db);
     setPurchases(list);
+    setReady(true);
     // Drop selections of purchases that no longer exist (e.g. deleted from their own screen).
     setSelectedIds((ids) => ids.filter((id) => list.some((p) => p.id === id)));
   }, [db]);
@@ -114,6 +118,8 @@ export default function HistoryScreen() {
       },
     ]);
   }
+
+  if (!ready) return <LoadingScreen />;
 
   return (
     <View style={styles.screen}>
