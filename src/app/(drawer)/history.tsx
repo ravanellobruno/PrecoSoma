@@ -1,6 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,11 +14,11 @@ import {
   NO_FILTERS,
   type Filters,
 } from '@/components/history-filters';
+import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
 import { deletePurchases, listFinishedPurchases, type PurchaseSummary } from '@/db';
 import { formatCents, formatDateTime, pluralize } from '@/lib/format';
 import {
-  PAGE_SIZE_OPTIONS,
   paginate,
   SORT_OPTIONS,
   viewPurchases,
@@ -218,33 +217,14 @@ export default function HistoryScreen() {
       {(visible.length > 0 || selected.length > 0) && (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           {visible.length > 0 && (
-            <View style={styles.pagination}>
-              <Text style={styles.paginationLabel}>Mostrar</Text>
-              <Select
-                label="Compras por página"
-                value={pageSize}
-                options={PAGE_SIZE_OPTIONS}
-                onChange={changePageSize}
-                style={styles.pageSizeSelect}
-              />
-              {current.pageCount > 1 && (
-                <View style={styles.pager}>
-                  <PageButton
-                    direction="previous"
-                    disabled={current.page === 1}
-                    onPress={() => goToPage(current.page - 1)}
-                  />
-                  <Text style={styles.pageText}>
-                    {current.page} de {current.pageCount}
-                  </Text>
-                  <PageButton
-                    direction="next"
-                    disabled={current.page === current.pageCount}
-                    onPress={() => goToPage(current.page + 1)}
-                  />
-                </View>
-              )}
-            </View>
+            <Pagination
+              pageSizeLabel="Compras por página"
+              pageSize={pageSize}
+              onChangePageSize={changePageSize}
+              page={current.page}
+              pageCount={current.pageCount}
+              onChangePage={goToPage}
+            />
           )}
           {selected.length > 0 && (
             <Button
@@ -265,38 +245,6 @@ export default function HistoryScreen() {
         />
       )}
     </View>
-  );
-}
-
-function PageButton({
-  direction,
-  disabled,
-  onPress,
-}: {
-  direction: 'previous' | 'next';
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  const previous = direction === 'previous';
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={previous ? 'Página anterior' : 'Próxima página'}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={4}
-      style={({ pressed }) => [styles.pageButton, pressed && styles.pressed]}
-      onPress={onPress}>
-      <SymbolView
-        name={
-          previous
-            ? { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }
-            : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }
-        }
-        tintColor={disabled ? colors.disabled : colors.primary}
-        size={18}
-      />
-    </Pressable>
   );
 }
 
@@ -333,28 +281,6 @@ const styles = StyleSheet.create({
   selectCount: { color: colors.textSecondary },
   sortSelect: { width: 150 },
   list: { padding: 16, gap: 8 },
-  pagination: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  paginationLabel: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
-  pageSizeSelect: { width: 100 },
-  pager: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
-  pageButton: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  pageText: {
-    minWidth: 56,
-    textAlign: 'center',
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.text,
-    fontVariant: ['tabular-nums'],
-  },
   emptyList: { flexGrow: 1 },
   card: {
     flexDirection: 'row',

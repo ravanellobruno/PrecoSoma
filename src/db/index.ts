@@ -305,6 +305,25 @@ export async function addPlace(db: SQLiteDatabase, name: string): Promise<boolea
   return res.changes > 0;
 }
 
+/**
+ * Renames a saved place, and the purchases made there with it. False when another place already
+ * has the new name (ignoring case).
+ */
+export async function renamePlace(db: SQLiteDatabase, place: Place, name: string): Promise<boolean> {
+  let renamed = false;
+  await db.withTransactionAsync(async () => {
+    if (await nameTaken(db, 'places', place.id, name)) return;
+    await db.runAsync('UPDATE places SET name = ? WHERE id = ?', name, place.id);
+    await db.runAsync(
+      'UPDATE purchases SET place = ? WHERE place = ? COLLATE NOCASE',
+      name,
+      place.name,
+    );
+    renamed = true;
+  });
+  return renamed;
+}
+
 /** How many purchases (finished or not) are at the place, ignoring case. */
 export async function countPurchasesAtPlace(db: SQLiteDatabase, name: string): Promise<number> {
   const row = await db.getFirstAsync<{ count: number }>(
@@ -335,6 +354,40 @@ export async function addProduct(db: SQLiteDatabase, name: string): Promise<bool
 /** Removes a product from the list. Items keep their description. */
 export async function deleteProduct(db: SQLiteDatabase, productId: number) {
   await db.runAsync('DELETE FROM products WHERE id = ?', productId);
+}
+
+/**
+ * Renames a saved product, and the items described with it. False when another product already
+ * has the new name (ignoring case).
+ */
+export async function renameProduct(
+  db: SQLiteDatabase,
+  product: Product,
+  name: string,
+): Promise<boolean> {
+  let renamed = false;
+  await db.withTransactionAsync(async () => {
+    if (await nameTaken(db, 'products', product.id, name)) return;
+    await db.runAsync('UPDATE products SET name = ? WHERE id = ?', name, product.id);
+    await db.runAsync(
+      'UPDATE items SET description = ? WHERE TRIM(description) = ? COLLATE NOCASE',
+      name,
+      product.name,
+    );
+    renamed = true;
+  });
+  return renamed;
+}
+
+/** Whether a row other than `id` of the table already has the name, ignoring case. */
+async function nameTaken(
+  db: SQLiteDatabase,
+  table: 'places' | 'products',
+  id: number,
+  name: string,
+): Promise<boolean> {
+  const row = await db.getFirstAsync(`SELECT 1 FROM ${table} WHERE name = ? AND id <> ?`, name, id);
+  return row !== null;
 }
 
 /** Saves the descriptions of the purchase's items that are not products yet. */

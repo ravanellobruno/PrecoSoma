@@ -11,10 +11,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AutocompleteInput, Suggestions, useAutocomplete } from '@/components/autocomplete';
+import {
+  AutocompleteInput,
+  PRODUCTS,
+  Suggestions,
+  useAutocomplete,
+} from '@/components/autocomplete';
 import { Button } from '@/components/button';
 import { PriceInput } from '@/components/price-input';
-import { listProducts } from '@/db';
 import { formatCents } from '@/lib/format';
 import { colors, radius } from '@/theme';
 
@@ -42,7 +46,7 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
   const [priceCents, setPriceCents] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [description, setDescription] = useState('');
-  const autocomplete = useAutocomplete(description, setDescription, listProducts);
+  const autocomplete = useAutocomplete(description, setDescription, PRODUCTS);
 
   useEffect(() => {
     if (!focusPrice) return;
@@ -117,6 +121,7 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
           onChangeText={setDescription}
           {...autocomplete.inputProps}
           open={autocomplete.suggestions.length > 0}
+          listProps={autocomplete.listProps}
           onClear={() => setDescription('')}
           maxLength={MAX_DESCRIPTION_LENGTH}
           onSubmitEditing={handleAdd}

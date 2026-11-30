@@ -12,8 +12,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { DateField } from '@/components/date-field';
-import { AutocompleteInput, Suggestions, useAutocomplete } from '@/components/autocomplete';
-import { listPlaces } from '@/db';
+import {
+  AutocompleteInput,
+  PLACES,
+  Suggestions,
+  useAutocomplete,
+} from '@/components/autocomplete';
 import { pluralize } from '@/lib/format';
 import { startOfDay } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
@@ -75,7 +79,7 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
   const insets = useSafeAreaInsets();
   const set = (changes: Partial<Filters>) => onChange({ ...filters, ...changes });
   const changePlace = (place: string) => set({ place });
-  const autocomplete = useAutocomplete(filters.place, changePlace, listPlaces);
+  const autocomplete = useAutocomplete(filters.place, changePlace, PLACES);
 
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
@@ -109,6 +113,7 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
             onChangeText={changePlace}
             {...autocomplete.inputProps}
             open={autocomplete.suggestions.length > 0}
+            listProps={autocomplete.listProps}
             onClear={() => changePlace('')}
             placeholder="Nome do local"
           />

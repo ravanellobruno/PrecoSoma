@@ -3,6 +3,8 @@ import { SymbolView } from 'expo-symbols';
 import { Fragment, useState } from 'react';
 import {
   Keyboard,
+  KeyboardAvoidingView,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +16,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { listPlaces, listProducts } from '@/db';
 import { normalize } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
 
@@ -21,6 +24,25 @@ const MAX_SUGGESTIONS = 5;
 
 /** A saved name to suggest: a place or a product. */
 export type Option = { id: number; name: string };
+
+/** Where a field's names come from, and how its full list (opened by the arrow) is titled. */
+export type SavedList = {
+  load: (db: SQLiteDatabase) => Promise<Option[]>;
+  title: string;
+  emptyText: string;
+};
+
+export const PLACES: SavedList = {
+  load: listPlaces,
+  title: 'Locais salvos',
+  emptyText: 'Nenhum local salvo. Cadastre os locais em Menu › Locais.',
+};
+
+export const PRODUCTS: SavedList = {
+  load: listProducts,
+  title: 'Produtos salvos',
+  emptyText: 'Nenhum produto salvo. Cadastre os produtos em Menu › Produtos.',
+};
 
 /**
  * Autocomplete for a text field: while it is focused and has text, the saved names (from `load`)
@@ -33,26 +55,30 @@ export type Option = { id: number; name: string };
 export function useAutocomplete(
   value: string,
   onChangeText: (text: string) => void,
-  load: (db: SQLiteDatabase) => Promise<Option[]>,
+  list: SavedList,
 ) {
   const db = useSQLiteContext();
   const [options, setOptions] = useState<Option[]>([]);
   const [focused, setFocused] = useState(false);
 
+  function choose(name: string) {
+    onChangeText(name);
+    Keyboard.dismiss();
+  }
+
   return {
     suggestions: focused ? suggest(options, value) : [],
-    choose(name: string) {
-      onChangeText(name);
-      Keyboard.dismiss();
-    },
+    choose,
     inputProps: {
       // Loaded on every focus, so names added meanwhile always show up.
       onFocus: async () => {
         setFocused(true);
-        setOptions(await load(db));
+        setOptions(await list.load(db));
       },
       onBlur: () => setFocused(false),
     },
+    /** For the `SavedListButton` of the field. */
+    listProps: { list, value, onChoose: choose },
   };
 }
 
@@ -87,6 +113,8 @@ type InputProps = {
   onSubmitEditing?: () => void;
   /** Shows a button that empties the field while it has text. */
   onClear?: () => void;
+  /** From `useAutocomplete`: the arrow that opens every saved name. */
+  listProps: SavedListButtonProps;
   /** The box around the text and button: height, padding, border. */
   style?: StyleProp<ViewStyle>;
   inputStyle?: StyleProp<TextStyle>;
@@ -104,6 +132,7 @@ export function AutocompleteInput({
   maxLength,
   onSubmitEditing,
   onClear,
+  listProps,
   style,
   inputStyle,
 }: InputProps) {
@@ -136,7 +165,143 @@ export function AutocompleteInput({
           />
         </Pressable>
       )}
+      <SavedListButton {...listProps} />
     </View>
+  );
+}
+
+type SavedListButtonProps = {
+  list: SavedList;
+  /** The field's text, to mark the name it holds. */
+  value: string;
+  onChoose: (name: string) => void;
+};
+
+/** Arrow that opens every saved name, in alphabetical order, to pick one. */
+export function SavedListButton({ list, value, onChoose }: SavedListButtonProps) {
+  const db = useSQLiteContext();
+  // Loaded each time the list opens, so names added meanwhile always show up.
+  const [options, setOptions] = useState<Option[] | null>(null);
+  const [search, setSearch] = useState('');
+
+  async function open() {
+    Keyboard.dismiss();
+    setSearch('');
+    const loaded = await list.load(db);
+    setOptions(
+      loaded.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })),
+    );
+  }
+
+  function choose(name: string) {
+    setOptions(null);
+    onChoose(name);
+  }
+
+  const current = normalize(value.trim());
+  const query = normalize(search.trim());
+  const shown = options?.filter((o) => query === '' || normalize(o.name).includes(query)) ?? [];
+
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Ver ${list.title.toLowerCase()}`}
+        hitSlop={8}
+        style={({ pressed }) => pressed && styles.pressed}
+        onPress={open}>
+        <SymbolView
+          name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
+          tintColor={colors.textSecondary}
+          size={16}
+        />
+      </Pressable>
+
+      {options && (
+        <Modal transparent animationType="fade" onRequestClose={() => setOptions(null)}>
+          <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
+            <Pressable
+              accessibilityLabel="Fechar"
+              style={StyleSheet.absoluteFill}
+              onPress={() => setOptions(null)}
+            />
+            <View style={styles.menu}>
+              <Text style={styles.menuTitle}>{list.title}</Text>
+              {options.length > 0 && (
+                <View style={styles.menuSearch}>
+                  <SymbolView
+                    name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+                    tintColor={colors.textSecondary}
+                    size={16}
+                  />
+                  <TextInput
+                    accessibilityLabel={`Buscar em ${list.title.toLowerCase()}`}
+                    style={styles.input}
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Buscar"
+                    placeholderTextColor={colors.textSecondary}
+                    autoCorrect={false}
+                    returnKeyType="search"
+                  />
+                  {search !== '' && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Limpar busca"
+                      hitSlop={8}
+                      onPress={() => setSearch('')}>
+                      <SymbolView
+                        name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
+                        tintColor={colors.disabled}
+                        size={16}
+                      />
+                    </Pressable>
+                  )}
+                </View>
+              )}
+              {options.length === 0 ? (
+                <Text style={styles.menuEmpty}>{list.emptyText}</Text>
+              ) : shown.length === 0 ? (
+                <Text style={styles.menuEmpty}>Nada encontrado.</Text>
+              ) : (
+                <ScrollView style={styles.menuOptions} keyboardShouldPersistTaps="handled">
+                  {shown.map((option, index) => {
+                    const selected = normalize(option.name) === current;
+                    return (
+                      <Fragment key={option.id}>
+                        {index > 0 && <View style={styles.separator} />}
+                        <Pressable
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: selected }}
+                          style={({ pressed }) => [
+                            styles.menuOption,
+                            selected && styles.menuOptionSelected,
+                            pressed && styles.pressed,
+                          ]}
+                          onPress={() => choose(option.name)}>
+                          <Text
+                            style={[styles.menuOptionText, selected && styles.menuOptionTextSelected]}
+                            numberOfLines={1}>
+                            {option.name}
+                          </Text>
+                          {selected && (
+                            <SymbolView
+                              name={{ ios: 'checkmark', android: 'check', web: 'check' }}
+                              tintColor={colors.primary}
+                              size={18}
+                            />
+                          )}
+                        </Pressable>
+                      </Fragment>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -206,4 +371,52 @@ const styles = StyleSheet.create({
   separator: { height: 1, marginHorizontal: 12, backgroundColor: colors.border },
   suggestionPressed: { backgroundColor: colors.primarySoft },
   suggestionText: { fontSize: 16, color: colors.text },
+  pressed: { opacity: 0.7 },
+  backdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 32,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  },
+  menu: {
+    maxHeight: '80%',
+    gap: 4,
+    padding: 8,
+    borderRadius: radius.lg,
+    backgroundColor: colors.background,
+  },
+  menuTitle: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 4,
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.textSecondary,
+  },
+  menuSearch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 40,
+    marginHorizontal: 4,
+    marginBottom: 4,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  menuEmpty: { paddingHorizontal: 12, paddingBottom: 12, fontSize: 15, color: colors.text },
+  menuOptions: { flexGrow: 0 },
+  menuOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+  },
+  menuOptionSelected: { backgroundColor: colors.primarySoft },
+  menuOptionText: { flex: 1, fontSize: 16, color: colors.text },
+  menuOptionTextSelected: { fontWeight: '600', color: colors.primary },
 });

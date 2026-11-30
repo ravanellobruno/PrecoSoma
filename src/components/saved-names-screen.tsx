@@ -1,18 +1,73 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputInstance,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Option } from '@/components/autocomplete';
 import { Button } from '@/components/button';
+import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EmptyState } from '@/components/empty-state';
+import { Pagination } from '@/components/pagination';
+import { Select } from '@/components/select';
+import { normalize, paginate, type PageSize } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
+
+// Time for the edit dialog to finish fading in: focusing earlier selects the text but, on
+// Android, does not bring up the keyboard.
+const FOCUS_DELAY_MS = 250;
+// Space between the top of the screen (below the status bar) and the edit dialog.
+const DIALOG_TOP = 56;
+
+type NameOrder = 'newest' | 'oldest' | 'asc' | 'desc';
+
+const ORDER_OPTIONS: { value: NameOrder; label: string }[] = [
+  { value: 'newest', label: 'Mais recentes' },
+  { value: 'oldest', label: 'Mais antigos' },
+  { value: 'asc', label: 'A → Z' },
+  { value: 'desc', label: 'Z → A' },
+];
+
+/**
+ * Names containing the search (ignoring case and accents), in the chosen order. Ids grow with
+ * each name saved, so they give the order in which the names were added.
+ */
+function viewNames(options: Option[], search: string, order: NameOrder): Option[] {
+  const query = normalize(search.trim());
+  const list = options.filter((o) => query === '' || normalize(o.name).includes(query));
+  const alphabetical = (a: Option, b: Option) =>
+    a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+  return list.sort((a, b) => {
+    switch (order) {
+      case 'oldest':
+        return a.id - b.id;
+      case 'asc':
+        return alphabetical(a, b);
+      case 'desc':
+        return alphabetical(b, a);
+      default:
+        return b.id - a.id;
+    }
+  });
+}
 
 type Props = {
   list: (db: SQLiteDatabase) => Promise<Option[]>;
   /** Resolves false when the name is already saved. */
   add: (db: SQLiteDatabase, name: string) => Promise<boolean>;
+  /** Resolves false when another one already has the new name. */
+  rename: (db: SQLiteDatabase, option: Option, name: string) => Promise<boolean>;
   remove: (db: SQLiteDatabase, option: Option) => Promise<void>;
   /** Explains, in the delete confirmation, what deleting this one does. */
   deleteMessage: (db: SQLiteDatabase, option: Option) => Promise<string>;
@@ -23,14 +78,34 @@ type Props = {
     duplicateTitle: string;
     emptyTitle: string;
     emptyHint: string;
+    /** Read by screen readers for the page size, e.g. "Locais por página". */
+    pageSizeLabel: string;
+    editTitle: string;
+    /** What renaming does beyond the list, shown in the edit dialog. */
+    renameHint: string;
   };
 };
 
-/** Lists saved names (places, products) to add to and delete from. */
-export function SavedNamesScreen({ list, add, remove, deleteMessage, maxLength, texts }: Props) {
+/** Lists saved names (places, products) to add, rename and delete. */
+export function SavedNamesScreen({
+  list,
+  add,
+  rename,
+  remove,
+  deleteMessage,
+  maxLength,
+  texts,
+}: Props) {
   const db = useSQLiteContext();
+  const insets = useSafeAreaInsets();
   const [options, setOptions] = useState<Option[]>([]);
   const [name, setName] = useState('');
+  const [editing, setEditing] = useState<Option | null>(null);
+  const [search, setSearch] = useState('');
+  const [order, setOrder] = useState<NameOrder>('newest');
+  const [pageSize, setPageSize] = useState<PageSize>('10');
+  const [page, setPage] = useState(1);
+  const listRef = useRef<FlatList<Option>>(null);
 
   const load = useCallback(async () => {
     setOptions(await list(db));
@@ -42,6 +117,30 @@ export function SavedNamesScreen({ list, add, remove, deleteMessage, maxLength, 
     }, [load]),
   );
 
+  const visible = useMemo(() => viewNames(options, search, order), [options, search, order]);
+  const current = useMemo(() => paginate(visible, pageSize, page), [visible, pageSize, page]);
+
+  // A new search, order or page size starts over from the first page.
+  function changeSearch(next: string) {
+    setSearch(next);
+    setPage(1);
+  }
+
+  function changeOrder(next: NameOrder) {
+    setOrder(next);
+    setPage(1);
+  }
+
+  function changePageSize(next: PageSize) {
+    setPageSize(next);
+    setPage(1);
+  }
+
+  function goToPage(next: number) {
+    setPage(next);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }
+
   const trimmed = name.trim();
 
   async function handleAdd() {
@@ -52,6 +151,17 @@ export function SavedNamesScreen({ list, add, remove, deleteMessage, maxLength, 
     }
     setName('');
     await load();
+  }
+
+  /** Resolves false when the dialog must stay open (the name is taken). */
+  async function handleRename(option: Option, newName: string): Promise<boolean> {
+    if (newName !== option.name && !(await rename(db, option, newName))) {
+      Alert.alert(texts.duplicateTitle, `"${newName}" já está na lista.`);
+      return false;
+    }
+    setEditing(null);
+    await load();
+    return true;
   }
 
   async function handleDelete(option: Option) {
@@ -69,9 +179,9 @@ export function SavedNamesScreen({ list, add, remove, deleteMessage, maxLength, 
   }
 
   return (
-    <View style={styles.screen}>
+    <DismissKeyboard style={styles.screen}>
       <View style={styles.addRow}>
-        <View style={styles.inputBox}>
+        <View style={[styles.inputBox, styles.addInput]}>
           <TextInput
             accessibilityLabel={texts.inputLabel}
             style={styles.input}
@@ -101,22 +211,93 @@ export function SavedNamesScreen({ list, add, remove, deleteMessage, maxLength, 
         <Button label="Adicionar" disabled={trimmed === ''} onPress={handleAdd} />
       </View>
 
+      {options.length > 0 && (
+        <View style={styles.toolbar}>
+          <View style={[styles.inputBox, styles.searchBox]}>
+            <SymbolView
+              name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+              tintColor={colors.textSecondary}
+              size={16}
+            />
+            <TextInput
+              accessibilityLabel="Buscar por nome"
+              style={styles.searchInput}
+              value={search}
+              onChangeText={changeSearch}
+              placeholder="Buscar"
+              placeholderTextColor={colors.textSecondary}
+              autoCorrect={false}
+              returnKeyType="search"
+            />
+            {search !== '' && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Limpar busca"
+                hitSlop={8}
+                onPress={() => changeSearch('')}>
+                <SymbolView
+                  name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
+                  tintColor={colors.disabled}
+                  size={16}
+                />
+              </Pressable>
+            )}
+          </View>
+          <Select
+            label="Ordem"
+            value={order}
+            options={ORDER_OPTIONS}
+            onChange={changeOrder}
+            style={styles.orderSelect}
+          />
+        </View>
+      )}
+
       <FlatList
-        contentContainerStyle={options.length === 0 ? styles.emptyList : styles.list}
-        data={options}
+        ref={listRef}
+        style={styles.listView}
+        contentContainerStyle={visible.length === 0 ? styles.emptyList : styles.list}
+        data={current.items}
         keyExtractor={(o) => String(o.id)}
         keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={<EmptyState title={texts.emptyTitle} hint={texts.emptyHint} />}
+        ListEmptyComponent={
+          options.length === 0 ? (
+            <EmptyState title={texts.emptyTitle} hint={texts.emptyHint} />
+          ) : (
+            <EmptyState
+              title="Nada encontrado"
+              hint={`Nenhum nome contém "${search.trim()}".`}
+            />
+          )
+        }
         renderItem={({ item }) => (
           <View style={styles.row}>
-            <Text style={styles.name} numberOfLines={1}>
-              {item.name}
-            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Edita o nome"
+              style={({ pressed }) => [styles.nameButton, pressed && styles.pressed]}
+              onPress={() => setEditing(item)}>
+              <Text style={styles.name} numberOfLines={1}>
+                {item.name}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Editar ${item.name}`}
+              hitSlop={8}
+              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+              onPress={() => setEditing(item)}>
+              <SymbolView
+                name={{ ios: 'pencil', android: 'edit', web: 'edit' }}
+                tintColor={colors.primary}
+                size={18}
+              />
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Excluir ${item.name}`}
               hitSlop={8}
-              style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
               onPress={() => handleDelete(item)}>
               <SymbolView
                 name={{ ios: 'trash', android: 'delete', web: 'delete' }}
@@ -127,15 +308,127 @@ export function SavedNamesScreen({ list, add, remove, deleteMessage, maxLength, 
           </View>
         )}
       />
-    </View>
+
+      {visible.length > 0 && (
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <Pagination
+            pageSizeLabel={texts.pageSizeLabel}
+            pageSize={pageSize}
+            onChangePageSize={changePageSize}
+            page={current.page}
+            pageCount={current.pageCount}
+            onChangePage={goToPage}
+          />
+        </View>
+      )}
+
+      {editing && (
+        <RenameDialog
+          option={editing}
+          title={texts.editTitle}
+          hint={texts.renameHint}
+          maxLength={maxLength}
+          onSave={(newName) => handleRename(editing, newName)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </DismissKeyboard>
+  );
+}
+
+function RenameDialog({
+  option,
+  title,
+  hint,
+  maxLength,
+  onSave,
+  onClose,
+}: {
+  option: Option;
+  title: string;
+  hint: string;
+  maxLength: number;
+  onSave: (name: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [name, setName] = useState(option.name);
+  const [saving, setSaving] = useState(false);
+  const input = useRef<TextInputInstance>(null);
+  const trimmed = name.trim();
+
+  useEffect(() => {
+    const timer = setTimeout(() => input.current?.focus(), FOCUS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  async function handleSave() {
+    if (saving || trimmed === '') return;
+    setSaving(true);
+    if (!(await onSave(trimmed))) setSaving(false);
+  }
+
+  return (
+    // Near the top, so the keyboard opens below it and nothing has to move out of its way (on
+    // Android that move only happens once the keyboard is fully open, as a jump).
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <View style={[styles.backdrop, { paddingTop: insets.top + DIALOG_TOP }]}>
+        <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <DismissKeyboard style={styles.dialog}>
+          <Text style={styles.title}>{title}</Text>
+          <View style={styles.inputBox}>
+            <TextInput
+              ref={input}
+              accessibilityLabel="Nome"
+              style={styles.input}
+              value={name}
+              onChangeText={setName}
+              maxLength={maxLength}
+              selectTextOnFocus
+              returnKeyType="done"
+              submitBehavior="submit"
+              onSubmitEditing={handleSave}
+            />
+            {name !== '' && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Limpar nome"
+                hitSlop={8}
+                onPress={() => setName('')}>
+                <SymbolView
+                  name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
+                  tintColor={colors.disabled}
+                  size={16}
+                />
+              </Pressable>
+            )}
+          </View>
+          <Text style={styles.hint}>{hint}</Text>
+          <View style={styles.actions}>
+            <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />
+            <Button
+              label="Salvar"
+              disabled={saving || trimmed === ''}
+              onPress={handleSave}
+              style={styles.action}
+            />
+          </View>
+        </DismissKeyboard>
+      </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   addRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10 },
+  addInput: { flex: 1 },
+  toolbar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10 },
+  searchBox: { flex: 1, height: 40, paddingHorizontal: 12 },
+  searchInput: { flex: 1, height: '100%', fontSize: 15, color: colors.text },
+  orderSelect: { width: 150 },
+  listView: { flex: 1 },
   inputBox: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -152,7 +445,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 4,
     minHeight: 52,
     paddingLeft: 16,
     paddingRight: 8,
@@ -161,7 +454,22 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  name: { flex: 1, fontSize: 16, fontWeight: '500', color: colors.text },
-  deleteButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  nameButton: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
+  name: { fontSize: 16, fontWeight: '500', color: colors.text },
+  iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
+  // Pinned below the list and drawn above it, so the rows scroll underneath.
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  backdrop: { flex: 1, paddingHorizontal: 16, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  dialog: { gap: 12, padding: 16, borderRadius: radius.lg, backgroundColor: colors.background },
+  title: { fontSize: 20, fontWeight: '700', color: colors.text },
+  hint: { fontSize: 14, color: colors.textSecondary },
+  actions: { flexDirection: 'row', gap: 10, paddingTop: 4 },
+  action: { flex: 1 },
 });

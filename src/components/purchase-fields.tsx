@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { AutocompleteInput, Suggestions, useAutocomplete } from '@/components/autocomplete';
+import {
+  AutocompleteInput,
+  PLACES,
+  Suggestions,
+  useAutocomplete,
+} from '@/components/autocomplete';
 import { DateField } from '@/components/date-field';
-import { listPlaces } from '@/db';
 
 const MAX_PLACE_LENGTH = 60;
 
@@ -29,7 +33,7 @@ export function PurchaseFields({ purchasedAt, place, onChangeDate, onChangePlace
     onChangePlace(text.trim() || null);
   }
 
-  const autocomplete = useAutocomplete(placeText, changePlace, listPlaces);
+  const autocomplete = useAutocomplete(placeText, changePlace, PLACES);
 
   // The date picker only changes the day and the time picker only the hour and minute.
   function change(picked: number, part: 'date' | 'time') {
@@ -69,6 +73,7 @@ export function PurchaseFields({ purchasedAt, place, onChangeDate, onChangePlace
           onChangeText={changePlace}
           {...autocomplete.inputProps}
           open={autocomplete.suggestions.length > 0}
+          listProps={autocomplete.listProps}
           onClear={() => changePlace('')}
           placeholder="Local da compra"
           maxLength={MAX_PLACE_LENGTH}

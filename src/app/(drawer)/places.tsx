@@ -1,5 +1,5 @@
 import { SavedNamesScreen } from '@/components/saved-names-screen';
-import { addPlace, countPurchasesAtPlace, deletePlace, listPlaces } from '@/db';
+import { addPlace, countPurchasesAtPlace, deletePlace, listPlaces, renamePlace } from '@/db';
 import { pluralize } from '@/lib/format';
 
 // Same limit as the place field of a purchase.
@@ -10,6 +10,9 @@ const TEXTS = {
   duplicateTitle: 'Local já cadastrado',
   emptyTitle: 'Nenhum local cadastrado',
   emptyHint: 'Os locais cadastrados aqui são sugeridos ao digitar o local das compras.',
+  pageSizeLabel: 'Locais por página',
+  editTitle: 'Editar local',
+  renameHint: 'As compras feitas neste local passam a usar o novo nome.',
 };
 
 export default function PlacesScreen() {
@@ -17,6 +20,7 @@ export default function PlacesScreen() {
     <SavedNamesScreen
       list={listPlaces}
       add={addPlace}
+      rename={renamePlace}
       remove={deletePlace}
       deleteMessage={async (db, place) => {
         const count = await countPurchasesAtPlace(db, place.name);

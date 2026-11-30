@@ -12,11 +12,17 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { openFieldStyle, Suggestions, useAutocomplete } from '@/components/autocomplete';
+import {
+  openFieldStyle,
+  PRODUCTS,
+  SavedListButton,
+  Suggestions,
+  useAutocomplete,
+} from '@/components/autocomplete';
 import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { PriceInput } from '@/components/price-input';
-import { listProducts, type Item } from '@/db';
+import type { Item } from '@/db';
 import { formatCents } from '@/lib/format';
 import { colors, radius } from '@/theme';
 
@@ -38,7 +44,7 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
   const [priceCents, setPriceCents] = useState(item.price_cents);
   const [quantity, setQuantity] = useState(item.quantity);
   const [description, setDescription] = useState(item.description ?? '');
-  const autocomplete = useAutocomplete(description, setDescription, listProducts);
+  const autocomplete = useAutocomplete(description, setDescription, PRODUCTS);
   const descriptionOpen = autocomplete.suggestions.length > 0;
   const [saving, setSaving] = useState(false);
 
@@ -114,6 +120,7 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
                 />
               </Pressable>
             )}
+            <SavedListButton {...autocomplete.listProps} />
           </View>
           <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
 
