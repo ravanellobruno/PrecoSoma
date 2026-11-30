@@ -1,9 +1,10 @@
-import { useSQLiteContext } from 'expo-sqlite';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { Fragment, useState } from 'react';
 import {
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,36 +14,42 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { listPlaces, type Place } from '@/db';
 import { normalize } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
 
 const MAX_SUGGESTIONS = 5;
 
+/** A saved name to suggest: a place or a product. */
+export type Option = { id: number; name: string };
+
 /**
- * Autocomplete for a place field: while it is focused and has text, the saved places (from the
- * Locais screen) matching it. Whatever is typed is kept if none is picked.
+ * Autocomplete for a text field: while it is focused and has text, the saved names (from `load`)
+ * matching it. Whatever is typed is kept if none is picked.
  *
- * The suggestions are shown with `PlaceSuggestions`, placed in the normal layout (not floating
- * over other content): on Android a tap outside a parent's bounds never reaches its children, so
- * a floating list could not be tapped.
+ * The suggestions are shown with `Suggestions`, placed in the normal layout (not floating over
+ * other content): on Android a tap outside a parent's bounds never reaches its children, so a
+ * floating list could not be tapped.
  */
-export function usePlaceAutocomplete(value: string, onChangeText: (text: string) => void) {
+export function useAutocomplete(
+  value: string,
+  onChangeText: (text: string) => void,
+  load: (db: SQLiteDatabase) => Promise<Option[]>,
+) {
   const db = useSQLiteContext();
-  const [places, setPlaces] = useState<Place[]>([]);
+  const [options, setOptions] = useState<Option[]>([]);
   const [focused, setFocused] = useState(false);
 
   return {
-    suggestions: focused ? suggest(places, value) : [],
+    suggestions: focused ? suggest(options, value) : [],
     choose(name: string) {
       onChangeText(name);
       Keyboard.dismiss();
     },
     inputProps: {
-      // Loaded on every focus, so places added meanwhile always show up.
+      // Loaded on every focus, so names added meanwhile always show up.
       onFocus: async () => {
         setFocused(true);
-        setPlaces(await listPlaces(db));
+        setOptions(await load(db));
       },
       onBlur: () => setFocused(false),
     },
@@ -50,23 +57,26 @@ export function usePlaceAutocomplete(value: string, onChangeText: (text: string)
 }
 
 /**
- * Saved places containing the text (ignoring case and accents), those starting with it first.
- * Nothing while the field is empty or already holds exactly a saved place.
+ * Saved names containing the text (ignoring case and accents): the one equal to it first (kept,
+ * so the list does not vanish once the whole name is typed), then those starting with it.
+ * Nothing while the field is empty.
  */
-function suggest(places: Place[], text: string): Place[] {
+function suggest(options: Option[], text: string): Option[] {
   const query = normalize(text.trim());
   if (query === '') return [];
-  if (places.some((p) => normalize(p.name) === query)) return [];
-  const matches = places.filter((p) => normalize(p.name).includes(query));
-  const starts = matches.filter((p) => normalize(p.name).startsWith(query));
-  const rest = matches.filter((p) => !normalize(p.name).startsWith(query));
-  return [...starts, ...rest].slice(0, MAX_SUGGESTIONS);
+  const rank = (name: string) => (name === query ? 0 : name.startsWith(query) ? 1 : 2);
+  return options
+    .map((option) => ({ option, name: normalize(option.name) }))
+    .filter(({ name }) => name.includes(query))
+    .sort((a, b) => rank(a.name) - rank(b.name))
+    .slice(0, MAX_SUGGESTIONS)
+    .map(({ option }) => option);
 }
 
 type InputProps = {
   value: string;
   onChangeText: (text: string) => void;
-  /** From `usePlaceAutocomplete`. */
+  /** From `useAutocomplete`. */
   onFocus: () => void;
   onBlur: () => void;
   /** Highlights the field while its suggestions are showing. */
@@ -74,6 +84,7 @@ type InputProps = {
   accessibilityLabel: string;
   placeholder?: string;
   maxLength?: number;
+  onSubmitEditing?: () => void;
   /** Shows a button that empties the field while it has text. */
   onClear?: () => void;
   /** The box around the text and button: height, padding, border. */
@@ -81,8 +92,8 @@ type InputProps = {
   inputStyle?: StyleProp<TextStyle>;
 };
 
-/** Text field for a purchase place; any name can be typed. */
-export function PlaceInput({
+/** Text field with a clear button, for use with `useAutocomplete`; any text can be typed. */
+export function AutocompleteInput({
   value,
   onChangeText,
   onFocus,
@@ -91,6 +102,7 @@ export function PlaceInput({
   accessibilityLabel,
   placeholder,
   maxLength,
+  onSubmitEditing,
   onClear,
   style,
   inputStyle,
@@ -109,6 +121,7 @@ export function PlaceInput({
         maxLength={maxLength}
         autoCorrect={false}
         returnKeyType="done"
+        onSubmitEditing={onSubmitEditing}
       />
       {onClear && value !== '' && (
         <Pressable
@@ -127,33 +140,42 @@ export function PlaceInput({
   );
 }
 
-/** The places suggested for a `PlaceInput`; renders nothing when there are none. */
-export function PlaceSuggestions({
+/** Border for a field of its own while its suggestions are showing, like `AutocompleteInput`. */
+export const openFieldStyle = { borderColor: colors.primary } as const;
+
+/** The names suggested for a field; renders nothing when there are none. */
+export function Suggestions({
   suggestions,
   onChoose,
   style,
 }: {
-  suggestions: Place[];
+  suggestions: Option[];
   onChoose: (name: string) => void;
   style?: StyleProp<ViewStyle>;
 }) {
   if (suggestions.length === 0) return null;
   return (
-    <View accessibilityRole="menu" style={[styles.suggestions, style]}>
-      {suggestions.map((place, index) => (
-        <Fragment key={place.id}>
+    // Scrolls when it gets less room than it needs: it shrinks before the fields around it do.
+    <ScrollView
+      accessibilityRole="menu"
+      style={[styles.suggestions, style]}
+      contentContainerStyle={styles.suggestionsContent}
+      keyboardShouldPersistTaps="handled"
+      nestedScrollEnabled>
+      {suggestions.map((option, index) => (
+        <Fragment key={option.id}>
           {index > 0 && <View style={styles.separator} />}
           <Pressable
             accessibilityRole="menuitem"
             style={({ pressed }) => [styles.suggestion, pressed && styles.suggestionPressed]}
-            onPress={() => onChoose(place.name)}>
+            onPress={() => onChoose(option.name)}>
             <Text style={styles.suggestionText} numberOfLines={1}>
-              {place.name}
+              {option.name}
             </Text>
           </Pressable>
         </Fragment>
       ))}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -169,15 +191,17 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  boxOpen: { borderColor: colors.primary },
+  boxOpen: openFieldStyle,
   input: { flex: 1, height: '100%', fontSize: 15, color: colors.text },
   suggestions: {
-    padding: 4,
+    flexGrow: 0,
+    flexShrink: 1,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.primary,
     backgroundColor: colors.background,
   },
+  suggestionsContent: { padding: 4 },
   suggestion: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 12, borderRadius: 8 },
   separator: { height: 1, marginHorizontal: 12, backgroundColor: colors.border },
   suggestionPressed: { backgroundColor: colors.primarySoft },

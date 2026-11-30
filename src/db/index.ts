@@ -23,14 +23,17 @@ export type PurchaseSummary = {
   item_count: number;
 };
 
+/** A saved name to pick from: a place (Locais screen) or a product (Produtos screen). */
 export type Place = {
   id: number;
   name: string;
 };
 
+export type Product = Place;
+
 export const DATABASE_NAME = 'precosoma.db';
 
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 
 /** Schema versioning via PRAGMA user_version. Add `if (version < N)` blocks for future migrations. */
 export async function migrate(db: SQLiteDatabase) {
@@ -74,6 +77,18 @@ export async function migrate(db: SQLiteDatabase) {
       );
       INSERT OR IGNORE INTO places (name)
         SELECT DISTINCT TRIM(place) FROM purchases WHERE TRIM(COALESCE(place, '')) <> '';
+    `);
+  }
+
+  if (version < 4) {
+    // Starts the list with the descriptions already typed in items.
+    await db.execAsync(`
+      CREATE TABLE products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE
+      );
+      INSERT OR IGNORE INTO products (name)
+        SELECT DISTINCT TRIM(description) FROM items WHERE TRIM(COALESCE(description, '')) <> '';
     `);
   }
 
@@ -132,10 +147,10 @@ export async function updatePurchase(
 }
 
 /**
- * Saves the edited state of a finished purchase in one go: its date/place (when given; a new place
- * also joins the saved places) and its items. `items` is the full list wanted: stored items missing
- * from it are deleted, those with an id are updated, and those with a negative id (not stored yet)
- * are inserted.
+ * Saves the edited state of a finished purchase in one go: its date/place (when given) and its
+ * items. `items` is the full list wanted: stored items missing from it are deleted, those with an
+ * id are updated, and those with a negative id (not stored yet) are inserted. A new place and new
+ * item descriptions also join the saved places and products.
  */
 export async function savePurchase(
   db: SQLiteDatabase,
@@ -171,6 +186,7 @@ export async function savePurchase(
         item.quantity,
       );
     }
+    await addProductsOf(db, purchaseId);
   });
 }
 
@@ -226,12 +242,13 @@ export async function clearItems(db: SQLiteDatabase, purchaseId: number) {
   await db.runAsync('DELETE FROM items WHERE purchase_id = ?', purchaseId);
 }
 
-/** Also adds the purchase's place to the saved places, when it is a new one. */
+/** Also adds the purchase's place and item descriptions to the saved places and products. */
 export async function finishPurchase(db: SQLiteDatabase, purchaseId: number) {
   await db.withTransactionAsync(async () => {
     await db.runAsync('UPDATE purchases SET finished_at = ? WHERE id = ?', Date.now(), purchaseId);
     const purchase = await getPurchase(db, purchaseId);
     if (purchase?.place) await addPlace(db, purchase.place);
+    await addProductsOf(db, purchaseId);
   });
 }
 
@@ -303,4 +320,29 @@ export async function deletePlace(db: SQLiteDatabase, place: Place) {
     await db.runAsync('UPDATE purchases SET place = NULL WHERE place = ? COLLATE NOCASE', place.name);
     await db.runAsync('DELETE FROM places WHERE id = ?', place.id);
   });
+}
+
+export function listProducts(db: SQLiteDatabase): Promise<Product[]> {
+  return db.getAllAsync<Product>('SELECT id, name FROM products ORDER BY name COLLATE NOCASE');
+}
+
+/** Saves a product. False when one with the same name (ignoring case) already exists. */
+export async function addProduct(db: SQLiteDatabase, name: string): Promise<boolean> {
+  const res = await db.runAsync('INSERT OR IGNORE INTO products (name) VALUES (?)', name);
+  return res.changes > 0;
+}
+
+/** Removes a product from the list. Items keep their description. */
+export async function deleteProduct(db: SQLiteDatabase, productId: number) {
+  await db.runAsync('DELETE FROM products WHERE id = ?', productId);
+}
+
+/** Saves the descriptions of the purchase's items that are not products yet. */
+async function addProductsOf(db: SQLiteDatabase, purchaseId: number) {
+  await db.runAsync(
+    `INSERT OR IGNORE INTO products (name)
+       SELECT DISTINCT TRIM(description) FROM items
+       WHERE purchase_id = ? AND TRIM(COALESCE(description, '')) <> ''`,
+    purchaseId,
+  );
 }

@@ -20,9 +20,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { openFieldStyle, Suggestions, useAutocomplete } from '@/components/autocomplete';
 import { Button } from '@/components/button';
+import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { PriceInput } from '@/components/price-input';
-import { addItem } from '@/db';
+import { addItem, listProducts } from '@/db';
 import { readBarcode } from '@/lib/barcode';
 import { formatCents } from '@/lib/format';
 import { type Rect, type TagReading } from '@/lib/price-tag';
@@ -447,6 +449,8 @@ function AddItemModal({
 }) {
   const [quantity, setQuantity] = useState(1);
   const [description, setDescription] = useState('');
+  const autocomplete = useAutocomplete(description, setDescription, listProducts);
+  const descriptionOpen = autocomplete.suggestions.length > 0;
   const [saving, setSaving] = useState(false);
 
   async function handleAdd() {
@@ -468,7 +472,7 @@ function AddItemModal({
           style={StyleSheet.absoluteFill}
           onPress={onClose}
         />
-        <View style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) }]}>
+        <DismissKeyboard style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) }]}>
           <Text style={styles.selectedValue}>{formatCents(priceCents)}</Text>
 
           <Text style={styles.fieldLabel}>Quantidade</Text>
@@ -489,7 +493,7 @@ function AddItemModal({
           </View>
 
           <Text style={styles.fieldLabel}>Descrição</Text>
-          <View style={styles.nameField}>
+          <View style={[styles.nameField, descriptionOpen && openFieldStyle]}>
             <TextInput
               accessibilityLabel="Descrição"
               style={styles.nameInput}
@@ -497,7 +501,9 @@ function AddItemModal({
               placeholderTextColor={colors.textSecondary}
               value={description}
               onChangeText={setDescription}
+              {...autocomplete.inputProps}
               maxLength={80}
+              autoCorrect={false}
               returnKeyType="done"
             />
             {description.length > 0 && (
@@ -514,6 +520,7 @@ function AddItemModal({
               </Pressable>
             )}
           </View>
+          <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
 
           <View style={styles.actions}>
             <Button label="Voltar" variant="outline" onPress={onClose} style={styles.action} />
@@ -524,7 +531,7 @@ function AddItemModal({
               style={styles.action}
             />
           </View>
-        </View>
+        </DismissKeyboard>
       </KeyboardAvoidingView>
     </Modal>
   );

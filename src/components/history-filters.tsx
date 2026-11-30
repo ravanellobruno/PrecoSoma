@@ -10,8 +10,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
+import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { DateField } from '@/components/date-field';
-import { PlaceInput, PlaceSuggestions, usePlaceAutocomplete } from '@/components/place-field';
+import { AutocompleteInput, Suggestions, useAutocomplete } from '@/components/autocomplete';
+import { listPlaces } from '@/db';
 import { pluralize } from '@/lib/format';
 import { startOfDay } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
@@ -73,13 +75,13 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
   const insets = useSafeAreaInsets();
   const set = (changes: Partial<Filters>) => onChange({ ...filters, ...changes });
   const changePlace = (place: string) => set({ place });
-  const autocomplete = usePlaceAutocomplete(filters.place, changePlace);
+  const autocomplete = useAutocomplete(filters.place, changePlace, listPlaces);
 
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <DismissKeyboard style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <Text style={styles.title}>Filtros</Text>
 
           <Text style={styles.fieldLabel}>Período</Text>
@@ -99,7 +101,7 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
           </View>
 
           <Text style={styles.fieldLabel}>Local</Text>
-          <PlaceInput
+          <AutocompleteInput
             accessibilityLabel="Filtrar por local da compra"
             style={styles.placeBox}
             inputStyle={styles.placeInput}
@@ -110,7 +112,7 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
             onClear={() => changePlace('')}
             placeholder="Nome do local"
           />
-          <PlaceSuggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
+          <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
 
           <View style={styles.actions}>
             <Button
@@ -126,7 +128,7 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
               style={styles.action}
             />
           </View>
-        </View>
+        </DismissKeyboard>
       </KeyboardAvoidingView>
     </Modal>
   );

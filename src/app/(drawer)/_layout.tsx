@@ -9,6 +9,7 @@ const LINKS = [
   { name: 'index', label: 'Nova compra' },
   { name: 'history', label: 'Histórico' },
   { name: 'places', label: 'Locais' },
+  { name: 'products', label: 'Produtos' },
 ] as const;
 
 // The default header is 56–64pt tall; this keeps the title compact so content starts sooner.
@@ -49,6 +50,7 @@ export default function DrawerLayout() {
       <Drawer.Screen name="index" options={{ title: 'Nova compra' }} />
       <Drawer.Screen name="history" options={{ title: 'Histórico' }} />
       <Drawer.Screen name="places" options={{ title: 'Locais de compra' }} />
+      <Drawer.Screen name="products" options={{ title: 'Produtos' }} />
     </Drawer>
   );
 }

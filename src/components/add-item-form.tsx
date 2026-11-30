@@ -6,18 +6,20 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AutocompleteInput, Suggestions, useAutocomplete } from '@/components/autocomplete';
 import { Button } from '@/components/button';
 import { PriceInput } from '@/components/price-input';
+import { listProducts } from '@/db';
 import { formatCents } from '@/lib/format';
 import { colors, radius } from '@/theme';
 
 const MAX_QUANTITY = 999;
+const MAX_DESCRIPTION_LENGTH = 80;
 // Time for the camera screen to finish closing before the price field takes focus.
 const FOCUS_DELAY_MS = 450;
 // Text recognition runs on-device and is only available on iOS/Android.
@@ -40,6 +42,7 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
   const [priceCents, setPriceCents] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [description, setDescription] = useState('');
+  const autocomplete = useAutocomplete(description, setDescription, listProducts);
 
   useEffect(() => {
     if (!focusPrice) return;
@@ -105,15 +108,17 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
         </View>
       </View>
       <View style={styles.formRow}>
-        <TextInput
+        <AutocompleteInput
           accessibilityLabel="Descrição"
-          style={[styles.input, styles.descriptionInput]}
+          style={styles.descriptionBox}
+          inputStyle={styles.descriptionInput}
           placeholder="Descrição (opcional)"
-          placeholderTextColor={colors.textSecondary}
           value={description}
           onChangeText={setDescription}
-          maxLength={80}
-          returnKeyType="done"
+          {...autocomplete.inputProps}
+          open={autocomplete.suggestions.length > 0}
+          onClear={() => setDescription('')}
+          maxLength={MAX_DESCRIPTION_LENGTH}
           onSubmitEditing={handleAdd}
         />
         <Button
@@ -122,12 +127,20 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
           onPress={handleAdd}
         />
       </View>
+      {/* Below the description, lined up with its left edge; wider so longer names fit. */}
+      <Suggestions
+        suggestions={autocomplete.suggestions}
+        onChoose={autocomplete.choose}
+        style={styles.suggestions}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Gives up height (only the suggestions shrink) when the keyboard leaves too little room.
   form: {
+    flexShrink: 1,
     gap: 10,
     paddingHorizontal: 16,
     paddingTop: 12,
@@ -156,7 +169,9 @@ const styles = StyleSheet.create({
   },
   scanButtonPressed: { opacity: 0.7 },
   scanIcon: { width: 40, height: 40 },
-  descriptionInput: { flex: 1, minWidth: 0 },
+  descriptionBox: { flex: 1, minWidth: 0, height: 48, paddingHorizontal: 14 },
+  descriptionInput: { fontSize: 16 },
+  suggestions: { width: '75%', alignSelf: 'flex-start' },
   priceInput: { flex: 1, fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
   stepper: {
     flexDirection: 'row',

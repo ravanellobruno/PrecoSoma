@@ -12,9 +12,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { openFieldStyle, Suggestions, useAutocomplete } from '@/components/autocomplete';
 import { Button } from '@/components/button';
+import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { PriceInput } from '@/components/price-input';
-import type { Item } from '@/db';
+import { listProducts, type Item } from '@/db';
 import { formatCents } from '@/lib/format';
 import { colors, radius } from '@/theme';
 
@@ -36,6 +38,8 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
   const [priceCents, setPriceCents] = useState(item.price_cents);
   const [quantity, setQuantity] = useState(item.quantity);
   const [description, setDescription] = useState(item.description ?? '');
+  const autocomplete = useAutocomplete(description, setDescription, listProducts);
+  const descriptionOpen = autocomplete.suggestions.length > 0;
   const [saving, setSaving] = useState(false);
 
   async function handleSave() {
@@ -53,7 +57,7 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
     <Modal transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <Pressable accessibilityLabel="Fechar" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <DismissKeyboard style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <Text style={styles.title}>Editar item</Text>
 
           <Text style={styles.fieldLabel}>Preço</Text>
@@ -84,7 +88,7 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
           </View>
 
           <Text style={styles.fieldLabel}>Descrição</Text>
-          <View style={styles.field}>
+          <View style={[styles.field, descriptionOpen && openFieldStyle]}>
             <TextInput
               accessibilityLabel="Descrição"
               style={styles.input}
@@ -92,7 +96,9 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
               placeholderTextColor={colors.textSecondary}
               value={description}
               onChangeText={setDescription}
+              {...autocomplete.inputProps}
               maxLength={80}
+              autoCorrect={false}
               returnKeyType="done"
             />
             {description.length > 0 && (
@@ -109,6 +115,7 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
               </Pressable>
             )}
           </View>
+          <Suggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
 
           <View style={styles.actions}>
             <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />
@@ -119,7 +126,7 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
               style={styles.action}
             />
           </View>
-        </View>
+        </DismissKeyboard>
       </KeyboardAvoidingView>
     </Modal>
   );

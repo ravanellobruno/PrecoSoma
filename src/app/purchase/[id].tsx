@@ -1,4 +1,5 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -12,6 +13,7 @@ import {
 
 import { AddItemForm, type NewItem } from '@/components/add-item-form';
 import { Button } from '@/components/button';
+import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
 import { ItemRow } from '@/components/item-row';
@@ -44,6 +46,8 @@ function sameItems(a: Item[], b: Item[]): boolean {
 
 export default function PurchaseDetailScreen() {
   const db = useSQLiteContext();
+  // The keyboard is measured from the top of the screen, the layout from below the header.
+  const headerHeight = useHeaderHeight();
   const params = useLocalSearchParams<{
     id: string;
     focusPrice?: string;
@@ -185,74 +189,80 @@ export default function PurchaseDetailScreen() {
   }
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-      <Stack.Screen
-        options={{
-          title: purchase ? formatDateTime(purchase.purchased_at) : 'Compra',
-          headerTitleStyle: { color: colors.text, fontSize: 16 },
-          headerRight: () => (
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={handleDelete}>
-              <Text style={styles.deleteLink}>Excluir compra</Text>
-            </Pressable>
-          ),
-        }}
-      />
+    <KeyboardAvoidingView
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
+      style={styles.screen}>
+      <DismissKeyboard style={styles.content}>
+        <Stack.Screen
+          options={{
+            title: purchase ? formatDateTime(purchase.purchased_at) : 'Compra',
+            headerTitleStyle: { color: colors.text, fontSize: 16 },
+            headerRight: () => (
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={handleDelete}>
+                <Text style={styles.deleteLink}>Excluir compra</Text>
+              </Pressable>
+            ),
+          }}
+        />
 
-      <TotalCard
-        totalCents={totalCents(items)}
-        itemCount={items.length}
-        onClear={handleClear}
-        action={
-          <Button
-            label="Atualizar"
-            variant="warning"
-            disabled={!changed}
-            onPress={handleUpdate}
-            style={styles.updateButton}
-          />
-        }
-      />
+        <TotalCard
+          totalCents={totalCents(items)}
+          itemCount={items.length}
+          onClear={handleClear}
+          action={
+            <Button
+              label="Atualizar"
+              variant="warning"
+              disabled={!changed}
+              onPress={handleUpdate}
+              style={styles.updateButton}
+            />
+          }
+        />
 
-      <PurchaseFields
-        key={purchase?.id ?? 'loading'}
-        purchasedAt={draft.purchasedAt ?? purchase?.purchased_at ?? null}
-        place={draft.place !== undefined ? draft.place : (purchase?.place ?? null)}
-        onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
-        onChangePlace={(place) => setDraft((d) => ({ ...d, place }))}
-      />
+        <PurchaseFields
+          key={purchase?.id ?? 'loading'}
+          purchasedAt={draft.purchasedAt ?? purchase?.purchased_at ?? null}
+          place={draft.place !== undefined ? draft.place : (purchase?.place ?? null)}
+          onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
+          onChangePlace={(place) => setDraft((d) => ({ ...d, place }))}
+        />
 
-      <FlatList
-        style={styles.list}
-        contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
-        data={items}
-        keyExtractor={(item) => String(item.id)}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          <EmptyState
-            title="Nenhum item nesta compra"
-            hint="Digite o preço abaixo e toque em Adicionar."
-          />
-        }
-        renderItem={({ item }) => (
-          <ItemRow
-            item={item}
-            onEdit={() => setEditing(item)}
-            onDelete={() => handleDeleteItem(item)}
-          />
+        <FlatList
+          style={styles.list}
+          contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
+          data={items}
+          keyExtractor={(item) => String(item.id)}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={
+            <EmptyState
+              title="Nenhum item nesta compra"
+              hint="Digite o preço abaixo e toque em Adicionar."
+            />
+          }
+          renderItem={({ item }) => (
+            <ItemRow
+              item={item}
+              onEdit={() => setEditing(item)}
+              onDelete={() => handleDeleteItem(item)}
+            />
+          )}
+        />
+
+        <AddItemForm scanPurchaseId={purchaseId} focusPrice={params.focusPrice} onAdd={addDraftItem} />
+
+        {editing && (
+          <EditItemModal item={editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
         )}
-      />
-
-      <AddItemForm scanPurchaseId={purchaseId} focusPrice={params.focusPrice} onAdd={addDraftItem} />
-
-      {editing && (
-        <EditItemModal item={editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
-      )}
+      </DismissKeyboard>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  content: { flex: 1 },
   updateButton: { minHeight: 36, paddingHorizontal: 14 },
   deleteLink: { fontSize: 15, fontWeight: '600', color: colors.danger },
   list: { flex: 1 },

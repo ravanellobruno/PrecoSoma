@@ -1,10 +1,12 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 
 import { AddItemForm } from '@/components/add-item-form';
 import { Button } from '@/components/button';
+import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
 import { ItemRow } from '@/components/item-row';
@@ -29,6 +31,8 @@ import { colors } from '@/theme';
 
 export default function CurrentPurchaseScreen() {
   const db = useSQLiteContext();
+  // The keyboard is measured from the top of the screen, the layout from below the header.
+  const headerHeight = useHeaderHeight();
   // Set by the camera screen to hand over to typing ("Digitar preço"); changes on every use.
   const { focusPrice } = useLocalSearchParams<{ focusPrice?: string }>();
 
@@ -123,72 +127,78 @@ export default function CurrentPurchaseScreen() {
   }
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-      <TotalCard
-        totalCents={total}
-        itemCount={items.length}
-        onClear={handleClear}
-        action={
-          <Button
-            label="Finalizar"
-            variant="info"
-            disabled={items.length === 0}
-            onPress={handleFinish}
-            style={styles.finishButton}
-          />
-        }
-      />
+    <KeyboardAvoidingView
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
+      style={styles.screen}>
+      <DismissKeyboard style={styles.content}>
+        <TotalCard
+          totalCents={total}
+          itemCount={items.length}
+          onClear={handleClear}
+          action={
+            <Button
+              label="Finalizar"
+              variant="info"
+              disabled={items.length === 0}
+              onPress={handleFinish}
+              style={styles.finishButton}
+            />
+          }
+        />
 
-      <PurchaseFields
-        key={fieldsKey}
-        purchasedAt={purchase?.purchased_at ?? null}
-        place={purchase?.place ?? null}
-        onChangeDate={(purchasedAt) => handleChangePurchase({ purchasedAt })}
-        onChangePlace={(place) => handleChangePurchase({ place })}
-      />
+        <PurchaseFields
+          key={fieldsKey}
+          purchasedAt={purchase?.purchased_at ?? null}
+          place={purchase?.place ?? null}
+          onChangeDate={(purchasedAt) => handleChangePurchase({ purchasedAt })}
+          onChangePlace={(place) => handleChangePurchase({ place })}
+        />
 
-      <FlatList
-        style={styles.list}
-        contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
-        data={items}
-        keyExtractor={(item) => String(item.id)}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          <EmptyState
-            title="Nenhum produto ainda"
-            hint={
-              Platform.OS !== 'web'
-                ? 'Leia o preço pela câmera ou digite abaixo e toque em Adicionar.'
-                : 'Informe o preço abaixo e toque em Adicionar.'
-            }
-          />
-        }
-        renderItem={({ item }) => (
-          <ItemRow
-            item={item}
-            onEdit={() => setEditing(item)}
-            onDelete={() => handleDelete(item)}
-          />
+        <FlatList
+          style={styles.list}
+          contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
+          data={items}
+          keyExtractor={(item) => String(item.id)}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={
+            <EmptyState
+              title="Nenhum produto ainda"
+              hint={
+                Platform.OS !== 'web'
+                  ? 'Leia o preço pela câmera ou digite abaixo e toque em Adicionar.'
+                  : 'Informe o preço abaixo e toque em Adicionar.'
+              }
+            />
+          }
+          renderItem={({ item }) => (
+            <ItemRow
+              item={item}
+              onEdit={() => setEditing(item)}
+              onDelete={() => handleDelete(item)}
+            />
+          )}
+        />
+
+        <AddItemForm
+          focusPrice={focusPrice}
+          onAdd={async (item) => {
+            await addItem(db, item);
+            await refresh();
+          }}
+        />
+
+        {editing && (
+          <EditItemModal item={editing} onSave={handleSave} onClose={() => setEditing(null)} />
         )}
-      />
-
-      <AddItemForm
-        focusPrice={focusPrice}
-        onAdd={async (item) => {
-          await addItem(db, item);
-          await refresh();
-        }}
-      />
-
-      {editing && (
-        <EditItemModal item={editing} onSave={handleSave} onClose={() => setEditing(null)} />
-      )}
+      </DismissKeyboard>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingTop: 4, backgroundColor: colors.background },
+  content: { flex: 1 },
 
   finishButton: { minHeight: 36, paddingHorizontal: 14 },
 
