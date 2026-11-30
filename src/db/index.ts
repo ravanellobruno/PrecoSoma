@@ -23,9 +23,14 @@ export type PurchaseSummary = {
   item_count: number;
 };
 
+export type Place = {
+  id: number;
+  name: string;
+};
+
 export const DATABASE_NAME = 'precosoma.db';
 
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 
 /** Schema versioning via PRAGMA user_version. Add `if (version < N)` blocks for future migrations. */
 export async function migrate(db: SQLiteDatabase) {
@@ -57,6 +62,18 @@ export async function migrate(db: SQLiteDatabase) {
       ALTER TABLE purchases ADD COLUMN purchased_at INTEGER;
       ALTER TABLE purchases ADD COLUMN place TEXT;
       UPDATE purchases SET purchased_at = COALESCE(finished_at, created_at);
+    `);
+  }
+
+  if (version < 3) {
+    // Starts the list with the places already typed in purchases.
+    await db.execAsync(`
+      CREATE TABLE places (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE
+      );
+      INSERT OR IGNORE INTO places (name)
+        SELECT DISTINCT TRIM(place) FROM purchases WHERE TRIM(COALESCE(place, '')) <> '';
     `);
   }
 
@@ -115,9 +132,10 @@ export async function updatePurchase(
 }
 
 /**
- * Saves the edited state of a finished purchase in one go: its date/place (when given) and its
- * items. `items` is the full list wanted: stored items missing from it are deleted, those with an
- * id are updated, and those with a negative id (not stored yet) are inserted.
+ * Saves the edited state of a finished purchase in one go: its date/place (when given; a new place
+ * also joins the saved places) and its items. `items` is the full list wanted: stored items missing
+ * from it are deleted, those with an id are updated, and those with a negative id (not stored yet)
+ * are inserted.
  */
 export async function savePurchase(
   db: SQLiteDatabase,
@@ -126,6 +144,7 @@ export async function savePurchase(
 ) {
   await db.withTransactionAsync(async () => {
     await updatePurchase(db, purchaseId, changes);
+    if (changes.place) await addPlace(db, changes.place);
 
     const stored = await db.getAllAsync<{ id: number }>(
       'SELECT id FROM items WHERE purchase_id = ?',
@@ -207,8 +226,13 @@ export async function clearItems(db: SQLiteDatabase, purchaseId: number) {
   await db.runAsync('DELETE FROM items WHERE purchase_id = ?', purchaseId);
 }
 
+/** Also adds the purchase's place to the saved places, when it is a new one. */
 export async function finishPurchase(db: SQLiteDatabase, purchaseId: number) {
-  await db.runAsync('UPDATE purchases SET finished_at = ? WHERE id = ?', Date.now(), purchaseId);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE purchases SET finished_at = ? WHERE id = ?', Date.now(), purchaseId);
+    const purchase = await getPurchase(db, purchaseId);
+    if (purchase?.place) await addPlace(db, purchase.place);
+  });
 }
 
 export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSummary[]> {
@@ -251,4 +275,32 @@ export async function deletePurchases(db: SQLiteDatabase, purchaseIds: number[])
 
 export function totalCents(items: Item[]): number {
   return items.reduce((sum, i) => sum + i.price_cents * i.quantity, 0);
+}
+
+/** Saved places, in alphabetical order, to pick from in the place fields. */
+export function listPlaces(db: SQLiteDatabase): Promise<Place[]> {
+  return db.getAllAsync<Place>('SELECT id, name FROM places ORDER BY name COLLATE NOCASE');
+}
+
+/** Saves a place. False when one with the same name (ignoring case) already exists. */
+export async function addPlace(db: SQLiteDatabase, name: string): Promise<boolean> {
+  const res = await db.runAsync('INSERT OR IGNORE INTO places (name) VALUES (?)', name);
+  return res.changes > 0;
+}
+
+/** How many purchases (finished or not) are at the place, ignoring case. */
+export async function countPurchasesAtPlace(db: SQLiteDatabase, name: string): Promise<number> {
+  const row = await db.getFirstAsync<{ count: number }>(
+    'SELECT COUNT(*) AS count FROM purchases WHERE place = ? COLLATE NOCASE',
+    name,
+  );
+  return row?.count ?? 0;
+}
+
+/** Removes a place from the list and from every purchase made there, which is left with no place. */
+export async function deletePlace(db: SQLiteDatabase, place: Place) {
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('UPDATE purchases SET place = NULL WHERE place = ? COLLATE NOCASE', place.name);
+    await db.runAsync('DELETE FROM places WHERE id = ?', place.id);
+  });
 }

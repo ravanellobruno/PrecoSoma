@@ -5,13 +5,13 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
 import { DateField } from '@/components/date-field';
+import { PlaceInput, PlaceSuggestions, usePlaceAutocomplete } from '@/components/place-field';
 import { pluralize } from '@/lib/format';
 import { startOfDay } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
@@ -72,6 +72,8 @@ type Props = {
 export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const set = (changes: Partial<Filters>) => onChange({ ...filters, ...changes });
+  const changePlace = (place: string) => set({ place });
+  const autocomplete = usePlaceAutocomplete(filters.place, changePlace);
 
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
@@ -97,30 +99,18 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
           </View>
 
           <Text style={styles.fieldLabel}>Local</Text>
-          <View style={styles.inputBox}>
-            <TextInput
-              accessibilityLabel="Filtrar por local da compra"
-              style={styles.input}
-              value={filters.place}
-              onChangeText={(place) => set({ place })}
-              placeholder="Nome do local"
-              placeholderTextColor={colors.textSecondary}
-              returnKeyType="done"
-            />
-            {filters.place !== '' && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Limpar local"
-                hitSlop={8}
-                onPress={() => set({ place: '' })}>
-                <SymbolView
-                  name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
-                  tintColor={colors.disabled}
-                  size={16}
-                />
-              </Pressable>
-            )}
-          </View>
+          <PlaceInput
+            accessibilityLabel="Filtrar por local da compra"
+            style={styles.placeBox}
+            inputStyle={styles.placeInput}
+            value={filters.place}
+            onChangeText={changePlace}
+            {...autocomplete.inputProps}
+            open={autocomplete.suggestions.length > 0}
+            onClear={() => changePlace('')}
+            placeholder="Nome do local"
+          />
+          <PlaceSuggestions suggestions={autocomplete.suggestions} onChoose={autocomplete.choose} />
 
           <View style={styles.actions}>
             <Button
@@ -203,18 +193,8 @@ const styles = StyleSheet.create({
   rangeField: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   rangeLabel: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
   rangeInput: { flex: 1, paddingHorizontal: 10 },
-  inputBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 48,
-    paddingHorizontal: 14,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  input: { flex: 1, height: '100%', fontSize: 16, color: colors.text },
+  placeBox: { height: 48, paddingHorizontal: 14 },
+  placeInput: { fontSize: 16 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 6 },
   action: { flex: 1 },
 });

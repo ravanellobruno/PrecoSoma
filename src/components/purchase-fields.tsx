@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { DateField } from '@/components/date-field';
-import { colors, radius } from '@/theme';
+import { PlaceInput, PlaceSuggestions, usePlaceAutocomplete } from '@/components/place-field';
 
 const MAX_PLACE_LENGTH = 60;
 
@@ -23,6 +23,13 @@ export function PurchaseFields({ purchasedAt, place, onChangeDate, onChangePlace
   const [at, setAt] = useState(() => purchasedAt ?? Date.now());
   const [placeText, setPlaceText] = useState(place ?? '');
 
+  function changePlace(text: string) {
+    setPlaceText(text);
+    onChangePlace(text.trim() || null);
+  }
+
+  const autocomplete = usePlaceAutocomplete(placeText, changePlace);
+
   // The date picker only changes the day and the time picker only the hour and minute.
   function change(picked: number, part: 'date' | 'time') {
     const day = new Date(part === 'date' ? picked : at);
@@ -39,49 +46,47 @@ export function PurchaseFields({ purchasedAt, place, onChangeDate, onChangePlace
   }
 
   return (
-    <View style={styles.row}>
-      <DateField
-        accessibilityLabel="Data da compra"
-        value={at}
-        onChange={(ms) => change(ms, 'date')}
-        style={styles.dateInput}
-      />
-      <DateField
-        accessibilityLabel="Hora da compra"
-        mode="time"
-        value={at}
-        onChange={(ms) => change(ms, 'time')}
-        style={styles.timeInput}
-      />
-      <TextInput
-        accessibilityLabel="Local da compra"
-        style={[styles.input, styles.placeInput]}
-        value={placeText}
-        onChangeText={(text) => {
-          setPlaceText(text);
-          onChangePlace(text.trim() || null);
-        }}
-        placeholder="Local da compra"
-        placeholderTextColor={colors.textSecondary}
-        maxLength={MAX_PLACE_LENGTH}
-        returnKeyType="done"
+    <View style={styles.container}>
+      <View style={styles.row}>
+        <DateField
+          accessibilityLabel="Data da compra"
+          value={at}
+          onChange={(ms) => change(ms, 'date')}
+          style={styles.dateInput}
+        />
+        <DateField
+          accessibilityLabel="Hora da compra"
+          mode="time"
+          value={at}
+          onChange={(ms) => change(ms, 'time')}
+          style={styles.timeInput}
+        />
+        <PlaceInput
+          accessibilityLabel="Local da compra"
+          style={styles.placeInput}
+          value={placeText}
+          onChangeText={changePlace}
+          {...autocomplete.inputProps}
+          open={autocomplete.suggestions.length > 0}
+          onClear={() => changePlace('')}
+          placeholder="Local da compra"
+          maxLength={MAX_PLACE_LENGTH}
+        />
+      </View>
+      {/* Wider than the place field, so longer names fit, and lined up with its right edge. */}
+      <PlaceSuggestions
+        suggestions={autocomplete.suggestions}
+        onChoose={autocomplete.choose}
+        style={styles.suggestions}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10 },
-  input: {
-    height: 40,
-    paddingHorizontal: 12,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    fontSize: 15,
-    color: colors.text,
-  },
+  container: { gap: 6, paddingHorizontal: 16, paddingTop: 10 },
+  row: { flexDirection: 'row', gap: 10 },
+  suggestions: { width: '75%', alignSelf: 'flex-end' },
   // Just wide enough for "26/11/2026" and "08:45" with the icon, leaving the rest to the place.
   dateInput: { width: 120, paddingHorizontal: 8, gap: 4 },
   timeInput: { width: 80, paddingHorizontal: 8, gap: 4 },
