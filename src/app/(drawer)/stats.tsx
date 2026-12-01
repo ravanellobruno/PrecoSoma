@@ -77,14 +77,14 @@ export default function StatsScreen() {
           <StatSection title="Compras">
             <StatRow
               first
-              label="Mais cara"
+              label="Maior total"
               title={stats.mostExpensive.name ?? formatDateTime(stats.mostExpensive.purchased_at)}
               detail={stats.mostExpensive.place ?? undefined}
               value={formatCents(stats.mostExpensive.total_cents)}
               onPress={() => openPurchase(stats.mostExpensive)}
             />
             <StatRow
-              label="Mais barata"
+              label="Menor total"
               title={stats.cheapest.name ?? formatDateTime(stats.cheapest.purchased_at)}
               detail={stats.cheapest.place ?? undefined}
               value={formatCents(stats.cheapest.total_cents)}
