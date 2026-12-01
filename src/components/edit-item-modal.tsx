@@ -44,7 +44,10 @@ type Props = {
 export function EditItemModal({ item, onSave, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const [priceCents, setPriceCents] = useState(item.price_cents);
-  const [quantity, setQuantity] = useState(item.quantity);
+  // The typed text; may be empty while typing, and counts as 1 then.
+  const [quantityText, setQuantityText] = useState(String(item.quantity));
+  const [quantityFocused, setQuantityFocused] = useState(false);
+  const quantity = Math.min(MAX_QUANTITY, Math.max(1, Number(quantityText) || 1));
   const [description, setDescription] = useState(item.description ?? '');
   const autocomplete = useAutocomplete(description, setDescription, PRODUCTS);
   const descriptionOpen = autocomplete.suggestions.length > 0;
@@ -52,6 +55,14 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
 
   // Same rule as adding: a price or just a description.
   const canSave = priceCents > 0 || description.trim() !== '';
+
+  function changeQuantity(text: string) {
+    setQuantityText(text.replace(/\D/g, '').slice(0, String(MAX_QUANTITY).length));
+  }
+
+  function stepQuantity(delta: number) {
+    setQuantityText(String(Math.min(MAX_QUANTITY, Math.max(1, quantity + delta))));
+  }
 
   async function handleSave() {
     if (saving || !canSave) return;
@@ -88,14 +99,29 @@ export function EditItemModal({ item, onSave, onClose }: Props) {
                 <Pressable
                   accessibilityLabel="Diminuir quantidade"
                   style={styles.stepperButton}
-                  onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
+                  onPress={() => stepQuantity(-1)}>
                   <Text style={styles.stepperText}>−</Text>
                 </Pressable>
-                <Text style={styles.quantity}>{quantity}</Text>
+                <TextInput
+                  accessibilityLabel="Quantidade"
+                  style={[styles.quantity, quantityFocused && openFieldStyle]}
+                  value={quantityText}
+                  onChangeText={changeQuantity}
+                  onFocus={() => setQuantityFocused(true)}
+                  onBlur={() => {
+                    setQuantityFocused(false);
+                    // An empty or zero quantity goes back to a valid one.
+                    setQuantityText(String(quantity));
+                  }}
+                  keyboardType="number-pad"
+                  selectTextOnFocus
+                  maxLength={String(MAX_QUANTITY).length}
+                  returnKeyType="done"
+                />
                 <Pressable
                   accessibilityLabel="Aumentar quantidade"
                   style={styles.stepperButton}
-                  onPress={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}>
+                  onPress={() => stepQuantity(1)}>
                   <Text style={styles.stepperText}>+</Text>
                 </Pressable>
               </View>
@@ -183,8 +209,16 @@ const styles = StyleSheet.create({
   },
   stepperButton: { width: 48, height: 46, alignItems: 'center', justifyContent: 'center' },
   stepperText: { fontSize: 24, color: colors.primary, fontWeight: '600' },
+  // Its own box inside the stepper, so it reads as a field that can be typed in.
   quantity: {
-    minWidth: 40,
+    width: 64,
+    height: 36,
+    paddingVertical: 0,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.disabled,
+    backgroundColor: colors.background,
     textAlign: 'center',
     fontSize: 18,
     fontWeight: '600',

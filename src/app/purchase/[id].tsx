@@ -9,6 +9,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  View,
 } from 'react-native';
 
 import { AddItemForm, type NewItem } from '@/components/add-item-form';
@@ -21,7 +22,9 @@ import { ItemRow } from '@/components/item-row';
 import { PurchaseDateFields, PurchaseNamePlaceFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
 import {
+  copyToCurrentPurchase,
   deletePurchase,
+  getCurrentPurchase,
   getPurchase,
   listItems,
   savePurchase,
@@ -181,6 +184,45 @@ export default function PurchaseDetailScreen() {
     ]);
   }
 
+  // Copies what is on screen (edits included) to "Nova compra", which then opens.
+  async function handleDuplicate() {
+    const source = {
+      name: draft.name !== undefined ? draft.name : (purchase?.name ?? null),
+      place: draft.place !== undefined ? draft.place : (purchase?.place ?? null),
+      items,
+    };
+    const current = await getCurrentPurchase(db);
+    const currentCount = current === null ? 0 : (await listItems(db, current.id)).length;
+    const copy = async (mode: 'replace' | 'append') => {
+      await copyToCurrentPurchase(db, source, mode);
+      router.navigate('/');
+    };
+    const copied = pluralize(items.length, 'item', 'itens');
+
+    if (currentCount === 0) {
+      // E.g. "2 itens, o nome e o local vão…", leaving out what the purchase does not have.
+      const parts = [copied, source.name && 'o nome', source.place && 'o local'].filter(
+        (part) => typeof part === 'string',
+      );
+      const what = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}` : copied;
+      const verb = parts.length === 1 && items.length === 1 ? 'vai' : 'vão';
+      Alert.alert('Duplicar compra?', `${what} ${verb} para a Nova compra.`, [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Duplicar', onPress: () => copy('replace') },
+      ]);
+      return;
+    }
+    Alert.alert(
+      'Duplicar compra?',
+      `A Nova compra já tem ${pluralize(currentCount, 'item', 'itens')}. Juntar os ${copied} desta compra a eles, ou substituir?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Substituir', style: 'destructive', onPress: () => copy('replace') },
+        { text: 'Juntar', onPress: () => copy('append') },
+      ],
+    );
+  }
+
   function handleDelete() {
     Alert.alert('Excluir compra?', 'Esta ação não pode ser desfeita.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -210,9 +252,22 @@ export default function PurchaseDetailScreen() {
             title: purchase ? formatDateTime(purchase.purchased_at) : 'Compra',
             headerTitleStyle: { color: colors.text, fontSize: 16 },
             headerRight: () => (
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={handleDelete}>
-                <Text style={styles.deleteLink}>Excluir compra</Text>
-              </Pressable>
+              <View style={styles.headerActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Duplicar compra"
+                  hitSlop={8}
+                  onPress={handleDuplicate}>
+                  <Text style={styles.duplicateLink}>Duplicar</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Excluir compra"
+                  hitSlop={8}
+                  onPress={handleDelete}>
+                  <Text style={styles.deleteLink}>Excluir</Text>
+                </Pressable>
+              </View>
             ),
           }}
         />
@@ -289,6 +344,8 @@ const styles = StyleSheet.create({
   // little room.
   formArea: { flexShrink: 1 },
   updateButton: { minHeight: 36, paddingHorizontal: 14 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  duplicateLink: { fontSize: 15, fontWeight: '600', color: colors.primary },
   deleteLink: { fontSize: 15, fontWeight: '600', color: colors.danger },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 16, paddingVertical: 4 },

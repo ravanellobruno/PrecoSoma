@@ -187,7 +187,8 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
   );
 }
 
-function RangeField({
+/** One end of a date range ("De" / "Até"), with a button that empties it. */
+export function RangeField({
   label,
   value,
   onChange,

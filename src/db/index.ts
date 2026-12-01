@@ -266,6 +266,41 @@ export async function clearItems(db: SQLiteDatabase, purchaseId: number) {
   await db.runAsync('DELETE FROM items WHERE purchase_id = ?', purchaseId);
 }
 
+/**
+ * Copies a purchase (items newest first, as listed) to the one in progress, starting one if
+ * needed. 'replace' empties it first and takes the name and place; 'append' adds the items to the
+ * ones already there and only fills a name or place still empty.
+ */
+export async function copyToCurrentPurchase(
+  db: SQLiteDatabase,
+  source: { name: string | null; place: string | null; items: Item[] },
+  mode: 'replace' | 'append',
+) {
+  await db.withTransactionAsync(async () => {
+    const current = await getCurrentPurchase(db);
+    const purchaseId = current?.id ?? (await insertPurchase(db));
+    if (mode === 'replace') {
+      await clearItems(db, purchaseId);
+      await updatePurchase(db, purchaseId, { name: source.name, place: source.place });
+    } else {
+      await updatePurchase(db, purchaseId, {
+        name: current?.name ?? source.name,
+        place: current?.place ?? source.place,
+      });
+    }
+    // Inserted from the end, so the copy keeps the original order by id.
+    for (const item of [...source.items].reverse()) {
+      await db.runAsync(
+        'INSERT INTO items (purchase_id, description, price_cents, quantity) VALUES (?, ?, ?, ?)',
+        purchaseId,
+        item.description,
+        item.price_cents,
+        item.quantity,
+      );
+    }
+  });
+}
+
 /** Also adds the purchase's place and item descriptions to the saved places and products. */
 export async function finishPurchase(db: SQLiteDatabase, purchaseId: number) {
   await db.withTransactionAsync(async () => {
@@ -290,6 +325,33 @@ export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSumma
     WHERE p.finished_at IS NOT NULL
     GROUP BY p.id
     ORDER BY p.purchased_at DESC, p.id DESC
+  `);
+}
+
+/** An item of a finished purchase, with when and where it was bought. */
+export type PurchasedItem = {
+  purchase_id: number;
+  purchased_at: number;
+  place: string | null;
+  description: string | null;
+  /** Price of one unit. */
+  price_cents: number;
+  quantity: number;
+};
+
+/** Every item of the finished purchases, oldest first: what the statistics and prices read. */
+export function listPurchasedItems(db: SQLiteDatabase): Promise<PurchasedItem[]> {
+  return db.getAllAsync<PurchasedItem>(`
+    SELECT i.purchase_id AS purchase_id,
+           p.purchased_at AS purchased_at,
+           p.place AS place,
+           i.description AS description,
+           i.price_cents AS price_cents,
+           i.quantity AS quantity
+    FROM items i
+    JOIN purchases p ON p.id = i.purchase_id
+    WHERE p.finished_at IS NOT NULL
+    ORDER BY p.purchased_at, i.id
   `);
 }
 

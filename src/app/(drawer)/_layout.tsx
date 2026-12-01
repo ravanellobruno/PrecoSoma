@@ -8,6 +8,8 @@ import { colors, radius } from '@/theme';
 const LINKS = [
   { name: 'index', label: 'Nova compra' },
   { name: 'history', label: 'Histórico' },
+  { name: 'stats', label: 'Estatísticas' },
+  { name: 'prices', label: 'Variação de preço' },
   { name: 'places', label: 'Locais' },
   { name: 'products', label: 'Produtos' },
   { name: 'limit', label: 'Limite de gastos' },
@@ -50,6 +52,8 @@ export default function DrawerLayout() {
       })}>
       <Drawer.Screen name="index" options={{ title: 'Nova compra' }} />
       <Drawer.Screen name="history" options={{ title: 'Histórico' }} />
+      <Drawer.Screen name="stats" options={{ title: 'Estatísticas' }} />
+      <Drawer.Screen name="prices" options={{ title: 'Variação de preço' }} />
       <Drawer.Screen name="places" options={{ title: 'Locais de compra' }} />
       <Drawer.Screen name="products" options={{ title: 'Produtos' }} />
       <Drawer.Screen name="limit" options={{ title: 'Limite de gastos' }} />
