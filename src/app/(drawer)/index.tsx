@@ -11,7 +11,7 @@ import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
 import { Loader } from '@/components/loader';
 import { ItemRow } from '@/components/item-row';
-import { PurchaseFields } from '@/components/purchase-fields';
+import { PurchaseDateFields, PurchaseNamePlaceFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
 import {
   addItem,
@@ -100,7 +100,11 @@ export default function CurrentPurchaseScreen() {
   const purchaseId = purchase?.id ?? null;
 
   // The purchase only exists once something is saved to it, so the first edit starts it.
-  function handleChangePurchase(changes: { purchasedAt?: number; place?: string | null }) {
+  function handleChangePurchase(changes: {
+    purchasedAt?: number;
+    place?: string | null;
+    name?: string | null;
+  }) {
     saveQueue.current = saveQueue.current.then(async () => {
       await updatePurchase(db, await ensureCurrentPurchaseId(db), changes);
       await refresh();
@@ -186,12 +190,18 @@ export default function CurrentPurchaseScreen() {
           }
         />
 
-        <PurchaseFields
-          key={fieldsKey}
-          purchasedAt={purchase?.purchased_at ?? null}
+        <PurchaseNamePlaceFields
+          key={`name-place-${fieldsKey}`}
+          name={purchase?.name ?? null}
           place={purchase?.place ?? null}
-          onChangeDate={(purchasedAt) => handleChangePurchase({ purchasedAt })}
+          onChangeName={(name) => handleChangePurchase({ name })}
           onChangePlace={(place) => handleChangePurchase({ place })}
+        />
+
+        <PurchaseDateFields
+          key={`date-${fieldsKey}`}
+          purchasedAt={purchase?.purchased_at ?? null}
+          onChangeDate={(purchasedAt) => handleChangePurchase({ purchasedAt })}
         />
       </DismissKeyboard>
 

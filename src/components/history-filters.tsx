@@ -21,6 +21,7 @@ import {
   useAutocomplete,
 } from '@/components/autocomplete';
 import { fadeIn, motionFill, slideUp } from '@/components/motion';
+import { TextField } from '@/components/text-field';
 import { pluralize } from '@/lib/format';
 import { startOfDay } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
@@ -30,17 +31,20 @@ export type Filters = {
   from: number | null;
   to: number | null;
   place: string;
+  /** Text of the purchase's name. */
+  name: string;
   /** Text of a product: keeps the purchases with an item described with it. */
   product: string;
 };
 
-export const NO_FILTERS: Filters = { from: null, to: null, place: '', product: '' };
+export const NO_FILTERS: Filters = { from: null, to: null, place: '', name: '', product: '' };
 
 /** How many of the filters are in use: the period counts as one. */
-export function countFilters({ from, to, place, product }: Filters): number {
+export function countFilters({ from, to, place, name, product }: Filters): number {
   return (
     (from !== null || to !== null ? 1 : 0) +
     (place.trim() !== '' ? 1 : 0) +
+    (name.trim() !== '' ? 1 : 0) +
     (product.trim() !== '' ? 1 : 0)
   );
 }
@@ -100,6 +104,16 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
           <Animated.View entering={slideUp}>
             <DismissKeyboard style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
               <Text style={styles.title}>Filtros</Text>
+
+              <Text style={styles.fieldLabel}>Nome da compra</Text>
+              <TextField
+                accessibilityLabel="Filtrar por nome da compra"
+                style={styles.placeBox}
+                inputStyle={styles.placeInput}
+                value={filters.name}
+                onChangeText={(name) => set({ name })}
+                placeholder="Nome da compra"
+              />
 
               <Text style={styles.fieldLabel}>Período</Text>
               <View style={styles.row}>

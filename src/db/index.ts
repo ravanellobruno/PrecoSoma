@@ -12,6 +12,8 @@ export type Purchase = {
   /** When the purchase happened; editable, and what the history sorts and filters by. */
   purchased_at: number;
   place: string | null;
+  /** Optional name given to the purchase, e.g. "Rancho do mês". */
+  name: string | null;
   finished_at: number | null;
 };
 
@@ -19,6 +21,7 @@ export type PurchaseSummary = {
   id: number;
   purchased_at: number;
   place: string | null;
+  name: string | null;
   total_cents: number;
   item_count: number;
   /** The items' descriptions, joined by `DESCRIPTION_SEPARATOR`; null when none has one. */
@@ -38,7 +41,7 @@ export type Product = Place;
 
 export const DATABASE_NAME = 'precosoma.db';
 
-const DATABASE_VERSION = 5;
+const DATABASE_VERSION = 6;
 
 /** Schema versioning via PRAGMA user_version. Add `if (version < N)` blocks for future migrations. */
 export async function migrate(db: SQLiteDatabase) {
@@ -106,6 +109,10 @@ export async function migrate(db: SQLiteDatabase) {
     `);
   }
 
+  if (version < 6) {
+    await db.execAsync('ALTER TABLE purchases ADD COLUMN name TEXT');
+  }
+
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
 }
 
@@ -120,7 +127,7 @@ export async function getCurrentPurchaseId(db: SQLiteDatabase): Promise<number |
 /** The purchase in progress, with its date and place. */
 export function getCurrentPurchase(db: SQLiteDatabase): Promise<Purchase | null> {
   return db.getFirstAsync<Purchase>(
-    'SELECT id, purchased_at, place, finished_at FROM purchases WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1',
+    'SELECT id, purchased_at, place, name, finished_at FROM purchases WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1',
   );
 }
 
@@ -146,7 +153,7 @@ export async function ensureCurrentPurchaseId(db: SQLiteDatabase): Promise<numbe
 export async function updatePurchase(
   db: SQLiteDatabase,
   purchaseId: number,
-  changes: { purchasedAt?: number; place?: string | null },
+  changes: { purchasedAt?: number; place?: string | null; name?: string | null },
 ) {
   if (changes.purchasedAt !== undefined) {
     await db.runAsync(
@@ -158,10 +165,13 @@ export async function updatePurchase(
   if (changes.place !== undefined) {
     await db.runAsync('UPDATE purchases SET place = ? WHERE id = ?', changes.place, purchaseId);
   }
+  if (changes.name !== undefined) {
+    await db.runAsync('UPDATE purchases SET name = ? WHERE id = ?', changes.name, purchaseId);
+  }
 }
 
 /**
- * Saves the edited state of a finished purchase in one go: its date/place (when given) and its
+ * Saves the edited state of a finished purchase in one go: its date/place/name (when given) and its
  * items. `items` is the full list wanted: stored items missing from it are deleted, those with an
  * id are updated, and those with a negative id (not stored yet) are inserted. A new place and new
  * item descriptions also join the saved places and products.
@@ -169,7 +179,7 @@ export async function updatePurchase(
 export async function savePurchase(
   db: SQLiteDatabase,
   purchaseId: number,
-  changes: { purchasedAt?: number; place?: string | null; items: Item[] },
+  changes: { purchasedAt?: number; place?: string | null; name?: string | null; items: Item[] },
 ) {
   await db.withTransactionAsync(async () => {
     await updatePurchase(db, purchaseId, changes);
@@ -271,6 +281,7 @@ export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSumma
     SELECT p.id AS id,
            p.purchased_at AS purchased_at,
            p.place AS place,
+           p.name AS name,
            COALESCE(SUM(i.price_cents * i.quantity), 0) AS total_cents,
            COUNT(i.id) AS item_count,
            GROUP_CONCAT(i.description, char(31)) AS descriptions
@@ -284,7 +295,7 @@ export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSumma
 
 export function getPurchase(db: SQLiteDatabase, purchaseId: number) {
   return db.getFirstAsync<Purchase>(
-    'SELECT id, purchased_at, place, finished_at FROM purchases WHERE id = ?',
+    'SELECT id, purchased_at, place, name, finished_at FROM purchases WHERE id = ?',
     purchaseId,
   );
 }

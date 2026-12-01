@@ -18,7 +18,7 @@ import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
 import { Loader } from '@/components/loader';
 import { ItemRow } from '@/components/item-row';
-import { PurchaseFields } from '@/components/purchase-fields';
+import { PurchaseDateFields, PurchaseNamePlaceFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
 import {
   deletePurchase,
@@ -64,7 +64,11 @@ export default function PurchaseDetailScreen() {
   const [items, setItems] = useState<Item[]>([]);
   // False until the list has loaded for the first time: until then only the loader shows.
   const [ready, setReady] = useState(false);
-  const [draft, setDraft] = useState<{ purchasedAt?: number; place?: string | null }>({});
+  const [draft, setDraft] = useState<{
+    purchasedAt?: number;
+    place?: string | null;
+    name?: string | null;
+  }>({});
   const [editing, setEditing] = useState<Item | null>(null);
   const [leaving, setLeaving] = useState(false);
   const loaded = useRef(false);
@@ -111,6 +115,7 @@ export default function PurchaseDetailScreen() {
     purchase !== null &&
     ((draft.purchasedAt !== undefined && draft.purchasedAt !== purchase.purchased_at) ||
       (draft.place !== undefined && draft.place !== purchase.place) ||
+      (draft.name !== undefined && draft.name !== purchase.name) ||
       !sameItems(items, savedItems));
 
   const disableDiscardPrompt = usePreventRemove(changed && !leaving, ({ repeat }) => {
@@ -227,12 +232,18 @@ export default function PurchaseDetailScreen() {
           }
         />
 
-        <PurchaseFields
-          key={purchase?.id ?? 'loading'}
-          purchasedAt={draft.purchasedAt ?? purchase?.purchased_at ?? null}
+        <PurchaseNamePlaceFields
+          key={`name-place-${purchase?.id ?? 'loading'}`}
+          name={draft.name !== undefined ? draft.name : (purchase?.name ?? null)}
           place={draft.place !== undefined ? draft.place : (purchase?.place ?? null)}
-          onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
+          onChangeName={(name) => setDraft((d) => ({ ...d, name }))}
           onChangePlace={(place) => setDraft((d) => ({ ...d, place }))}
+        />
+
+        <PurchaseDateFields
+          key={`date-${purchase?.id ?? 'loading'}`}
+          purchasedAt={draft.purchasedAt ?? purchase?.purchased_at ?? null}
+          onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
         />
       </DismissKeyboard>
 

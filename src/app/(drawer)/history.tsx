@@ -205,6 +205,11 @@ export default function HistoryScreen() {
                 style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]}
                 onPress={() => router.push(`/purchase/${item.id}`)}>
                 <View style={styles.cardInfo}>
+                  {item.name && (
+                    <Text style={styles.name} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                  )}
                   <Text style={styles.date}>{formatDateTime(item.purchased_at)}</Text>
                   {item.place && (
                     <Text style={styles.place} numberOfLines={1}>
@@ -309,6 +314,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   cardInfo: { flex: 1, gap: 1 },
+  name: { fontSize: 16, fontWeight: '700', color: colors.text },
   date: { fontSize: 15, fontWeight: '600', color: colors.text },
   place: { fontSize: 14, fontWeight: '500', color: colors.text },
   meta: { fontSize: 14, color: colors.textSecondary },
