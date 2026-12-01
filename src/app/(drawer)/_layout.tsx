@@ -22,6 +22,9 @@ export default function DrawerLayout() {
   const insets = useSafeAreaInsets();
   return (
     <Drawer
+      // Back goes to the screen seen before, in the order visited (like a browser), instead of
+      // always to the first one ("Nova compra").
+      backBehavior="fullHistory"
       drawerContent={(props) => <DrawerMenu {...props} />}
       screenOptions={({ navigation }) => ({
         headerLeft: () => (
