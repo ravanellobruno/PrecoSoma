@@ -412,20 +412,32 @@ export async function renamePlace(db: SQLiteDatabase, place: Place, name: string
   return renamed;
 }
 
-/** How many purchases (finished or not) are at the place, ignoring case. */
-export async function countPurchasesAtPlace(db: SQLiteDatabase, name: string): Promise<number> {
+/** How many purchases (finished or not) are at any of the places, ignoring case. */
+export async function countPurchasesAtPlaces(db: SQLiteDatabase, places: Place[]): Promise<number> {
+  if (places.length === 0) return 0;
+  const marks = places.map(() => '?').join(', ');
   const row = await db.getFirstAsync<{ count: number }>(
-    'SELECT COUNT(*) AS count FROM purchases WHERE place = ? COLLATE NOCASE',
-    name,
+    `SELECT COUNT(*) AS count FROM purchases WHERE place COLLATE NOCASE IN (${marks})`,
+    places.map((p) => p.name),
   );
   return row?.count ?? 0;
 }
 
-/** Removes a place from the list and from every purchase made there, which is left with no place. */
-export async function deletePlace(db: SQLiteDatabase, place: Place) {
+/**
+ * Removes places from the list and from every purchase made there, which is left with no place.
+ */
+export async function deletePlaces(db: SQLiteDatabase, places: Place[]) {
+  if (places.length === 0) return;
+  const marks = places.map(() => '?').join(', ');
   await db.withTransactionAsync(async () => {
-    await db.runAsync('UPDATE purchases SET place = NULL WHERE place = ? COLLATE NOCASE', place.name);
-    await db.runAsync('DELETE FROM places WHERE id = ?', place.id);
+    await db.runAsync(
+      `UPDATE purchases SET place = NULL WHERE place COLLATE NOCASE IN (${marks})`,
+      places.map((p) => p.name),
+    );
+    await db.runAsync(
+      `DELETE FROM places WHERE id IN (${marks})`,
+      places.map((p) => p.id),
+    );
   });
 }
 
@@ -439,9 +451,14 @@ export async function addProduct(db: SQLiteDatabase, name: string): Promise<bool
   return res.changes > 0;
 }
 
-/** Removes a product from the list. Items keep their description. */
-export async function deleteProduct(db: SQLiteDatabase, productId: number) {
-  await db.runAsync('DELETE FROM products WHERE id = ?', productId);
+/** Removes products from the list. Items keep their description. */
+export async function deleteProducts(db: SQLiteDatabase, products: Product[]) {
+  if (products.length === 0) return;
+  const marks = products.map(() => '?').join(', ');
+  await db.runAsync(
+    `DELETE FROM products WHERE id IN (${marks})`,
+    products.map((p) => p.id),
+  );
 }
 
 /**

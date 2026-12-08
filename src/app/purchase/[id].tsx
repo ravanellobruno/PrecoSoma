@@ -244,105 +244,104 @@ export default function PurchaseDetailScreen() {
       behavior="padding"
       keyboardVerticalOffset={headerHeight}
       style={styles.screen}>
-      {/* Taps around the fields close the keyboard; the list does that on its own (and a
-          wrapper around it would take its scroll gesture). */}
-      <DismissKeyboard>
-        <Stack.Screen
-          options={{
-            title: purchase ? formatDateTime(purchase.purchased_at) : 'Compra',
-            headerTitleStyle: { color: colors.text, fontSize: 16 },
-            headerRight: () => (
-              <View style={styles.headerActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Duplicar compra"
-                  hitSlop={8}
-                  onPress={handleDuplicate}>
-                  <Text style={styles.duplicateLink}>Duplicar</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Excluir compra"
-                  hitSlop={8}
-                  onPress={handleDelete}>
-                  <Text style={styles.deleteLink}>Excluir</Text>
-                </Pressable>
-              </View>
-            ),
-          }}
-        />
-
-        <TotalCard
-          totalCents={totalCents(items)}
-          itemCount={items.length}
-          onClear={handleClear}
-          action={
-            <Button
-              label="Atualizar"
-              variant="warning"
-              disabled={!changed}
-              onPress={handleUpdate}
-              style={styles.updateButton}
-            />
-          }
-        />
-
-        <PurchaseNamePlaceFields
-          key={`name-place-${purchase?.id ?? 'loading'}`}
-          name={draft.name !== undefined ? draft.name : (purchase?.name ?? null)}
-          place={draft.place !== undefined ? draft.place : (purchase?.place ?? null)}
-          onChangeName={(name) => setDraft((d) => ({ ...d, name }))}
-          onChangePlace={(place) => setDraft((d) => ({ ...d, place }))}
-        />
-
-        <PurchaseDateFields
-          key={`date-${purchase?.id ?? 'loading'}`}
-          purchasedAt={draft.purchasedAt ?? purchase?.purchased_at ?? null}
-          onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
-        />
-      </DismissKeyboard>
-
-      <FlatList
-        style={styles.list}
-        contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
-        data={items}
-        keyExtractor={(item) => String(item.id)}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          !ready ? (
-            <Loader />
-          ) : (
-            <EmptyState
-              title="Nenhum item nesta compra"
-              hint="Digite o preço abaixo e toque em Adicionar."
-            />
-          )
-        }
-        renderItem={({ item }) => (
-          <ItemRow
-            item={item}
-            onEdit={() => setEditing(item)}
-            onDelete={() => handleDeleteItem(item)}
+      <View style={styles.content}>
+        {/* Taps around the fields close the keyboard; the list does that on its own (and a
+            wrapper around it would take its scroll gesture). */}
+        <DismissKeyboard>
+          <Stack.Screen
+            options={{
+              title: purchase ? formatDateTime(purchase.purchased_at) : 'Compra',
+              headerTitleStyle: { color: colors.text, fontSize: 16 },
+              headerRight: () => (
+                <View style={styles.headerActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Duplicar compra"
+                    hitSlop={8}
+                    onPress={handleDuplicate}>
+                    <Text style={styles.duplicateLink}>Duplicar</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Excluir compra"
+                    hitSlop={8}
+                    onPress={handleDelete}>
+                    <Text style={styles.deleteLink}>Excluir</Text>
+                  </Pressable>
+                </View>
+              ),
+            }}
           />
-        )}
-      />
 
-      <DismissKeyboard style={styles.formArea}>
+          <TotalCard
+            totalCents={totalCents(items)}
+            itemCount={items.length}
+            onClear={handleClear}
+            action={
+              <Button
+                label="Atualizar"
+                variant="warning"
+                disabled={!changed}
+                onPress={handleUpdate}
+                style={styles.updateButton}
+              />
+            }
+          />
+
+          <PurchaseNamePlaceFields
+            key={`name-place-${purchase?.id ?? 'loading'}`}
+            name={draft.name !== undefined ? draft.name : (purchase?.name ?? null)}
+            place={draft.place !== undefined ? draft.place : (purchase?.place ?? null)}
+            onChangeName={(name) => setDraft((d) => ({ ...d, name }))}
+            onChangePlace={(place) => setDraft((d) => ({ ...d, place }))}
+          />
+
+          <PurchaseDateFields
+            key={`date-${purchase?.id ?? 'loading'}`}
+            purchasedAt={draft.purchasedAt ?? purchase?.purchased_at ?? null}
+            onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
+          />
+        </DismissKeyboard>
+
+        <FlatList
+          style={styles.list}
+          contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
+          data={items}
+          keyExtractor={(item) => String(item.id)}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={
+            !ready ? (
+              <Loader />
+            ) : (
+              <EmptyState
+                title="Nenhum item nesta compra"
+                hint="Digite o preço abaixo e toque em Adicionar."
+              />
+            )
+          }
+          renderItem={({ item }) => (
+            <ItemRow
+              item={item}
+              onEdit={() => setEditing(item)}
+              onDelete={() => handleDeleteItem(item)}
+            />
+          )}
+        />
+
         <AddItemForm scanPurchaseId={purchaseId} focusPrice={params.focusPrice} onAdd={addDraftItem} />
-      </DismissKeyboard>
 
-      {editing && (
-        <EditItemModal item={editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
-      )}
+        {editing && (
+          <EditItemModal item={editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
+        )}
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  // Lets the form give up height (only its suggestions shrink) when the keyboard leaves too
-  // little room.
-  formArea: { flexShrink: 1 },
+  // Inside the keyboard padding: the form's suggestions float over this view, not over that.
+  content: { flex: 1 },
   updateButton: { minHeight: 36, paddingHorizontal: 14 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   duplicateLink: { fontSize: 15, fontWeight: '600', color: colors.primary },

@@ -1,5 +1,5 @@
 import { SavedNamesScreen } from '@/components/saved-names-screen';
-import { addProduct, deleteProduct, listProducts, renameProduct } from '@/db';
+import { addProduct, deleteProducts, listProducts, renameProduct } from '@/db';
 
 // Same limit as the description field of an item.
 const MAX_PRODUCT_LENGTH = 80;
@@ -12,6 +12,8 @@ const TEXTS = {
   pageSizeLabel: 'Produtos por página',
   editTitle: 'Editar produto',
   renameHint: 'Os itens das compras com este produto passam a usar o novo nome.',
+  singular: 'produto',
+  plural: 'produtos',
 };
 
 export default function ProductsScreen() {
@@ -20,9 +22,9 @@ export default function ProductsScreen() {
       list={listProducts}
       add={addProduct}
       rename={renameProduct}
-      remove={(db, product) => deleteProduct(db, product.id)}
-      deleteMessage={async () =>
-        'Ele sai da lista de produtos. Os itens das compras mantêm a descrição.'
+      remove={deleteProducts}
+      deleteMessage={async (_db, products) =>
+        `${products.length === 1 ? 'Ele sai' : 'Eles saem'} da lista de produtos. Os itens das compras mantêm a descrição.`
       }
       maxLength={MAX_PRODUCT_LENGTH}
       texts={TEXTS}

@@ -31,6 +31,14 @@
     "plugins": [
       "expo-router",
       [
+        "expo-dev-client",
+        {
+          "android": {
+            "defaultLaunchURL": "http://localhost:8081"
+          }
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#FFFFFF",

@@ -18,12 +18,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Option } from '@/components/autocomplete';
 import { Button } from '@/components/button';
+import { Checkbox } from '@/components/checkbox';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EmptyState } from '@/components/empty-state';
 import { Loader } from '@/components/loader';
 import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
 import { fadeIn, motionFill } from '@/components/motion';
+import { pluralize } from '@/lib/format';
 import { normalize, paginate, type PageSize } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
 
@@ -71,9 +73,9 @@ type Props = {
   add: (db: SQLiteDatabase, name: string) => Promise<boolean>;
   /** Resolves false when another one already has the new name. */
   rename: (db: SQLiteDatabase, option: Option, name: string) => Promise<boolean>;
-  remove: (db: SQLiteDatabase, option: Option) => Promise<void>;
-  /** Explains, in the delete confirmation, what deleting this one does. */
-  deleteMessage: (db: SQLiteDatabase, option: Option) => Promise<string>;
+  remove: (db: SQLiteDatabase, options: Option[]) => Promise<void>;
+  /** Explains, in the delete confirmation, what deleting these does. */
+  deleteMessage: (db: SQLiteDatabase, options: Option[]) => Promise<string>;
   /** Same limit as the fields the names are picked in. */
   maxLength: number;
   texts: {
@@ -86,10 +88,16 @@ type Props = {
     editTitle: string;
     /** What renaming does beyond the list, shown in the edit dialog. */
     renameHint: string;
+    /** What one of them is called, e.g. "local", for "Excluir 1 local". */
+    singular: string;
+    plural: string;
   };
 };
 
-/** Lists saved names (places, products) to add, rename and delete. */
+/**
+ * Lists saved names (places, products) to add, rename and delete; deleting works as in the
+ * history: check the names, then delete them all at once.
+ */
 export function SavedNamesScreen({
   list,
   add,
@@ -110,11 +118,15 @@ export function SavedNamesScreen({
   const [order, setOrder] = useState<NameOrder>('newest');
   const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const listRef = useRef<FlatList<Option>>(null);
 
   const load = useCallback(async () => {
-    setOptions(await list(db));
+    const loaded = await list(db);
+    setOptions(loaded);
     setLoaded(true);
+    // Drop selections of names that no longer exist.
+    setSelectedIds((ids) => ids.filter((id) => loaded.some((o) => o.id === id)));
   }, [db, list]);
 
   useFocusEffect(
@@ -125,6 +137,15 @@ export function SavedNamesScreen({
 
   const visible = useMemo(() => viewNames(options, search, order), [options, search, order]);
   const current = useMemo(() => paginate(visible, pageSize, page), [visible, pageSize, page]);
+  const pageItems = current.items;
+
+  // Only names on screen can be selected, so nothing is deleted by accident: those hidden by the
+  // search or on another page are left out.
+  const selected = useMemo(
+    () => pageItems.filter((o) => selectedIds.includes(o.id)),
+    [selectedIds, pageItems],
+  );
+  const allSelected = pageItems.length > 0 && selected.length === pageItems.length;
 
   // A new search, order or page size starts over from the first page.
   function changeSearch(next: string) {
@@ -140,12 +161,25 @@ export function SavedNamesScreen({
   function changePageSize(next: PageSize) {
     setPageSize(next);
     setPage(1);
+    setSelectedIds([]);
   }
 
   function goToPage(next: number) {
     setPage(next);
+    setSelectedIds([]);
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }
+
+  function toggle(id: number) {
+    const ids = selected.map((o) => o.id);
+    setSelectedIds(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]);
+  }
+
+  function toggleAll() {
+    setSelectedIds(allSelected ? [] : pageItems.map((o) => o.id));
+  }
+
+  const countLabel = (n: number) => pluralize(n, texts.singular, texts.plural);
 
   const trimmed = name.trim();
 
@@ -170,14 +204,21 @@ export function SavedNamesScreen({
     return true;
   }
 
-  async function handleDelete(option: Option) {
-    Alert.alert(`Excluir "${option.name}"?`, await deleteMessage(db, option), [
+  async function handleDeleteSelected() {
+    const toDelete = selected;
+    const title =
+      toDelete.length === 1
+        ? `Excluir "${toDelete[0].name}"?`
+        : `Excluir ${countLabel(toDelete.length)}?`;
+    const message = `${await deleteMessage(db, toDelete)} Esta ação não pode ser desfeita.`;
+    Alert.alert(title, message, [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Excluir',
         style: 'destructive',
         onPress: async () => {
-          await remove(db, option);
+          await remove(db, toDelete);
+          setSelectedIds([]);
           await load();
         },
       },
@@ -262,13 +303,31 @@ export function SavedNamesScreen({
           </View>
         )}
 
+        {pageItems.length > 0 && (
+          <View style={styles.selectAll}>
+            <Checkbox
+              label={`Selecionar todos os ${texts.plural}`}
+              size="small"
+              checked={allSelected ? true : selected.length > 0 ? 'mixed' : false}
+              onPress={toggleAll}
+            />
+            <Pressable accessibilityRole="button" onPress={toggleAll} style={styles.selectLabel}>
+              <Text style={styles.selectText} numberOfLines={1}>
+                Selecionar todos
+                {selected.length > 0 && (
+                  <Text style={styles.selectCount}> ({selected.length})</Text>
+                )}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </DismissKeyboard>
 
       <FlatList
         ref={listRef}
         style={styles.listView}
         contentContainerStyle={visible.length === 0 ? styles.emptyList : styles.list}
-        data={current.items}
+        data={pageItems}
         keyExtractor={(o) => String(o.id)}
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
@@ -283,55 +342,60 @@ export function SavedNamesScreen({
             />
           )
         }
-        renderItem={({ item }) => (
-          <View style={styles.row}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint="Edita o nome"
-              style={({ pressed }) => [styles.nameButton, pressed && styles.pressed]}
-              onPress={() => setEditing(item)}>
-              <Text style={styles.name} numberOfLines={1}>
-                {item.name}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Editar ${item.name}`}
-              hitSlop={8}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-              onPress={() => setEditing(item)}>
-              <SymbolView
-                name={{ ios: 'pencil', android: 'edit', web: 'edit' }}
-                tintColor={colors.primary}
-                size={18}
+        renderItem={({ item }) => {
+          const checked = selectedIds.includes(item.id);
+          return (
+            <View style={[styles.row, checked && styles.rowChecked]}>
+              <Checkbox
+                label={`Selecionar ${item.name}`}
+                checked={checked}
+                onPress={() => toggle(item.id)}
               />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Excluir ${item.name}`}
-              hitSlop={8}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-              onPress={() => handleDelete(item)}>
-              <SymbolView
-                name={{ ios: 'trash', android: 'delete', web: 'delete' }}
-                tintColor={colors.danger}
-                size={18}
-              />
-            </Pressable>
-          </View>
-        )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Edita o nome"
+                style={({ pressed }) => [styles.nameButton, pressed && styles.pressed]}
+                onPress={() => setEditing(item)}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {item.name}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Editar ${item.name}`}
+                hitSlop={8}
+                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                onPress={() => setEditing(item)}>
+                <SymbolView
+                  name={{ ios: 'pencil', android: 'edit', web: 'edit' }}
+                  tintColor={colors.primary}
+                  size={18}
+                />
+              </Pressable>
+            </View>
+          );
+        }}
       />
 
-      {visible.length > 0 && (
+      {(visible.length > 0 || selected.length > 0) && (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <Pagination
-            pageSizeLabel={texts.pageSizeLabel}
-            pageSize={pageSize}
-            onChangePageSize={changePageSize}
-            page={current.page}
-            pageCount={current.pageCount}
-            onChangePage={goToPage}
-          />
+          {visible.length > 0 && (
+            <Pagination
+              pageSizeLabel={texts.pageSizeLabel}
+              pageSize={pageSize}
+              onChangePageSize={changePageSize}
+              page={current.page}
+              pageCount={current.pageCount}
+              onChangePage={goToPage}
+            />
+          )}
+          {selected.length > 0 && (
+            <Button
+              label={`Excluir ${countLabel(selected.length)}`}
+              variant="danger"
+              onPress={handleDeleteSelected}
+            />
+          )}
         </View>
       )}
 
@@ -442,6 +506,19 @@ const styles = StyleSheet.create({
   searchBox: { flex: 1, height: 40, paddingHorizontal: 12 },
   searchInput: { flex: 1, height: '100%', fontSize: 15, color: colors.text },
   orderSelect: { width: 150 },
+  selectAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    // Centers the smaller box over the 20pt ones in the rows below.
+    paddingLeft: 34,
+    paddingRight: 16,
+    paddingTop: 12,
+    paddingBottom: 2,
+  },
+  selectLabel: { flex: 1 },
+  selectText: { fontSize: 14, fontWeight: '500', color: colors.text },
+  selectCount: { color: colors.textSecondary },
   listView: { flex: 1 },
   inputBox: {
     flexDirection: 'row',
@@ -469,12 +546,15 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  nameButton: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
+  rowChecked: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  // Space from the checkbox, inside the button so tapping there still edits.
+  nameButton: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', paddingLeft: 10 },
   name: { fontSize: 16, fontWeight: '500', color: colors.text },
   iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
   // Pinned below the list and drawn above it, so the rows scroll underneath.
   footer: {
+    gap: 10,
     paddingHorizontal: 16,
     paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,

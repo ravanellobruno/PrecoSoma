@@ -2,7 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 
 import { AddItemForm } from '@/components/add-item-form';
 import { Button } from '@/components/button';
@@ -172,69 +172,69 @@ export default function CurrentPurchaseScreen() {
       behavior="padding"
       keyboardVerticalOffset={headerHeight}
       style={styles.screen}>
-      {/* Taps around the fields close the keyboard; the list does that on its own (and a
-          wrapper around it would take its scroll gesture). */}
-      <DismissKeyboard>
-        <TotalCard
-          totalCents={total}
-          itemCount={items.length}
-          onClear={handleClear}
-          action={
-            <Button
-              label="Finalizar"
-              variant="info"
-              disabled={items.length === 0}
-              onPress={handleFinish}
-              style={styles.finishButton}
-            />
-          }
-        />
-
-        <PurchaseNamePlaceFields
-          key={`name-place-${fieldsKey}`}
-          name={purchase?.name ?? null}
-          place={purchase?.place ?? null}
-          onChangeName={(name) => handleChangePurchase({ name })}
-          onChangePlace={(place) => handleChangePurchase({ place })}
-        />
-
-        <PurchaseDateFields
-          key={`date-${fieldsKey}`}
-          purchasedAt={purchase?.purchased_at ?? null}
-          onChangeDate={(purchasedAt) => handleChangePurchase({ purchasedAt })}
-        />
-      </DismissKeyboard>
-
-      <FlatList
-        style={styles.list}
-        contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
-        data={items}
-        keyExtractor={(item) => String(item.id)}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          !loaded ? (
-            <Loader />
-          ) : (
-            <EmptyState
-              title="Nenhum produto ainda"
-              hint={
-                Platform.OS !== 'web'
-                  ? 'Leia o preço pela câmera ou digite abaixo e toque em Adicionar.'
-                  : 'Informe o preço abaixo e toque em Adicionar.'
-              }
-            />
-          )
-        }
-        renderItem={({ item }) => (
-          <ItemRow
-            item={item}
-            onEdit={() => setEditing(item)}
-            onDelete={() => handleDelete(item)}
+      <View style={styles.content}>
+        {/* Taps around the fields close the keyboard; the list does that on its own (and a
+            wrapper around it would take its scroll gesture). */}
+        <DismissKeyboard>
+          <TotalCard
+            totalCents={total}
+            itemCount={items.length}
+            onClear={handleClear}
+            action={
+              <Button
+                label="Finalizar"
+                variant="info"
+                disabled={items.length === 0}
+                onPress={handleFinish}
+                style={styles.finishButton}
+              />
+            }
           />
-        )}
-      />
 
-      <DismissKeyboard style={styles.formArea}>
+          <PurchaseNamePlaceFields
+            key={`name-place-${fieldsKey}`}
+            name={purchase?.name ?? null}
+            place={purchase?.place ?? null}
+            onChangeName={(name) => handleChangePurchase({ name })}
+            onChangePlace={(place) => handleChangePurchase({ place })}
+          />
+
+          <PurchaseDateFields
+            key={`date-${fieldsKey}`}
+            purchasedAt={purchase?.purchased_at ?? null}
+            onChangeDate={(purchasedAt) => handleChangePurchase({ purchasedAt })}
+          />
+        </DismissKeyboard>
+
+        <FlatList
+          style={styles.list}
+          contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
+          data={items}
+          keyExtractor={(item) => String(item.id)}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={
+            !loaded ? (
+              <Loader />
+            ) : (
+              <EmptyState
+                title="Nenhum produto ainda"
+                hint={
+                  Platform.OS !== 'web'
+                    ? 'Leia o preço pela câmera ou digite abaixo e toque em Adicionar.'
+                    : 'Informe o preço abaixo e toque em Adicionar.'
+                }
+              />
+            )
+          }
+          renderItem={({ item }) => (
+            <ItemRow
+              item={item}
+              onEdit={() => setEditing(item)}
+              onDelete={() => handleDelete(item)}
+            />
+          )}
+        />
+
         <AddItemForm
           focusPrice={focusPrice}
           onAdd={async (item) => {
@@ -242,20 +242,19 @@ export default function CurrentPurchaseScreen() {
             await refresh();
           }}
         />
-      </DismissKeyboard>
 
-      {editing && (
-        <EditItemModal item={editing} onSave={handleSave} onClose={() => setEditing(null)} />
-      )}
+        {editing && (
+          <EditItemModal item={editing} onSave={handleSave} onClose={() => setEditing(null)} />
+        )}
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingTop: 4, backgroundColor: colors.background },
-  // Lets the form give up height (only its suggestions shrink) when the keyboard leaves too
-  // little room.
-  formArea: { flexShrink: 1 },
+  // Inside the keyboard padding: the form's suggestions float over this view, not over that.
+  content: { flex: 1 },
 
   finishButton: { minHeight: 36, paddingHorizontal: 14 },
 

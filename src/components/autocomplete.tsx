@@ -51,9 +51,9 @@ export const PRODUCTS: SavedList = {
  * Autocomplete for a text field: while it is focused and has text, the saved names (from `load`)
  * matching it. Whatever is typed is kept if none is picked.
  *
- * The suggestions are shown with `Suggestions`, placed in the normal layout (not floating over
- * other content): on Android a tap outside a parent's bounds never reaches its children, so a
- * floating list could not be tapped.
+ * The suggestions are shown with `Suggestions`, placed in the normal layout or in a layer that
+ * covers the screen (as `AddItemForm` does): never floating outside their parent's bounds, as on
+ * Android a tap there never reaches the children, so the list could not be tapped.
  */
 export function useAutocomplete(
   value: string,
@@ -89,20 +89,17 @@ export function useAutocomplete(
 }
 
 /**
- * Saved names containing the text (ignoring case and accents): the one equal to it first (kept,
- * so the list does not vanish once the whole name is typed), then those starting with it.
- * Nothing while the field is empty.
+ * Saved names containing the text (ignoring case and accents), the most recently saved first
+ * (ids only grow). The one equal to the text is kept, so the list does not vanish once the whole
+ * name is typed. Nothing while the field is empty.
  */
 function suggest(options: Option[], text: string): Option[] {
   const query = normalize(text.trim());
   if (query === '') return [];
-  const rank = (name: string) => (name === query ? 0 : name.startsWith(query) ? 1 : 2);
   return options
-    .map((option) => ({ option, name: normalize(option.name) }))
-    .filter(({ name }) => name.includes(query))
-    .sort((a, b) => rank(a.name) - rank(b.name))
-    .slice(0, MAX_SUGGESTIONS)
-    .map(({ option }) => option);
+    .filter((option) => normalize(option.name).includes(query))
+    .sort((a, b) => b.id - a.id)
+    .slice(0, MAX_SUGGESTIONS);
 }
 
 type InputProps = {
