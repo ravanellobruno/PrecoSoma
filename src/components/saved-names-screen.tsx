@@ -95,8 +95,8 @@ type Props = {
 };
 
 /**
- * Lists saved names (places, products) to add, rename and delete; deleting works as in the
- * history: check the names, then delete them all at once.
+ * Lists saved names (places, products) to add, rename and delete: one by its trash button, or
+ * several as in the history (check them, then delete them all at once).
  */
 export function SavedNamesScreen({
   list,
@@ -204,8 +204,8 @@ export function SavedNamesScreen({
     return true;
   }
 
-  async function handleDeleteSelected() {
-    const toDelete = selected;
+  /** Asks to confirm, then deletes: the checked names, or one from its own trash button. */
+  async function handleDelete(toDelete: Option[]) {
     const title =
       toDelete.length === 1
         ? `Excluir "${toDelete[0].name}"?`
@@ -218,7 +218,8 @@ export function SavedNamesScreen({
         style: 'destructive',
         onPress: async () => {
           await remove(db, toDelete);
-          setSelectedIds([]);
+          // Deleting one by its trash button keeps the others checked.
+          setSelectedIds((ids) => ids.filter((id) => !toDelete.some((o) => o.id === id)));
           await load();
         },
       },
@@ -372,6 +373,18 @@ export function SavedNamesScreen({
                   size={18}
                 />
               </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Excluir ${item.name}`}
+                hitSlop={8}
+                style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                onPress={() => handleDelete([item])}>
+                <SymbolView
+                  name={{ ios: 'trash', android: 'delete', web: 'delete' }}
+                  tintColor={colors.danger}
+                  size={18}
+                />
+              </Pressable>
             </View>
           );
         }}
@@ -393,7 +406,8 @@ export function SavedNamesScreen({
             <Button
               label={`Excluir ${countLabel(selected.length)}`}
               variant="danger"
-              onPress={handleDeleteSelected}
+              icon={{ ios: 'trash', android: 'delete', web: 'delete' }}
+              onPress={() => handleDelete(selected)}
             />
           )}
         </View>

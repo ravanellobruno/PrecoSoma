@@ -1,5 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -103,16 +104,21 @@ export default function HistoryScreen() {
     setSelectedIds(allSelected ? [] : pageItems.map((p) => p.id));
   }
 
-  function handleDeleteSelected() {
-    const count = pluralize(selected.length, 'compra', 'compras');
-    Alert.alert(`Excluir ${count}?`, 'Esta ação não pode ser desfeita.', [
+  /** Asks to confirm, then deletes: the checked purchases, or one from its own trash button. */
+  function handleDelete(ids: number[]) {
+    const one = ids.length === 1 ? purchases.find((p) => p.id === ids[0]) : undefined;
+    const title = one
+      ? `Excluir compra de ${formatDateTime(one.purchased_at)}?`
+      : `Excluir ${pluralize(ids.length, 'compra', 'compras')}?`;
+    Alert.alert(title, 'Esta ação não pode ser desfeita.', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Excluir',
         style: 'destructive',
         onPress: async () => {
-          await deletePurchases(db, selected);
-          setSelectedIds([]);
+          await deletePurchases(db, ids);
+          // Deleting one by its trash button keeps the others checked.
+          setSelectedIds((current) => current.filter((id) => !ids.includes(id)));
           await load();
         },
       },
@@ -220,6 +226,18 @@ export default function HistoryScreen() {
                 </View>
                 <Text style={styles.total}>{formatCents(item.total_cents)}</Text>
               </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Excluir compra de ${formatDateTime(item.purchased_at)}`}
+                hitSlop={8}
+                style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
+                onPress={() => handleDelete([item.id])}>
+                <SymbolView
+                  name={{ ios: 'trash', android: 'delete', web: 'delete' }}
+                  tintColor={colors.danger}
+                  size={18}
+                />
+              </Pressable>
             </View>
           );
         }}
@@ -241,7 +259,8 @@ export default function HistoryScreen() {
             <Button
               label={`Excluir ${pluralize(selected.length, 'compra', 'compras')}`}
               variant="danger"
-              onPress={handleDeleteSelected}
+              icon={{ ios: 'trash', android: 'delete', web: 'delete' }}
+              onPress={() => handleDelete(selected)}
             />
           )}
         </View>
@@ -309,8 +328,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 16,
+    paddingLeft: 16,
+    paddingRight: 4,
     paddingVertical: 10,
+  },
+  deleteButton: {
+    width: 40,
+    height: 40,
+    marginRight: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pressed: { opacity: 0.7 },
   cardInfo: { flex: 1, gap: 1 },

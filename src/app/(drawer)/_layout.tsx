@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { HeaderLink } from '@/components/header-link';
 import { colors, radius } from '@/theme';
 
 const LINKS = [
@@ -26,7 +27,14 @@ export default function DrawerLayout() {
       // always to the first one ("Nova compra").
       backBehavior="fullHistory"
       drawerContent={(props) => <DrawerMenu {...props} />}
-      screenOptions={({ navigation }) => ({
+      screenOptions={({ navigation, route }) => ({
+        // Every screen links to a new purchase; the new purchase itself, to the history.
+        headerRight: () =>
+          route.name === 'index' ? (
+            <HeaderLink label="Histórico" href="/history" style={styles.headerLink} />
+          ) : (
+            <HeaderLink label="Nova compra" href="/" style={styles.headerLink} />
+          ),
         headerLeft: () => (
           <Pressable
             accessibilityRole="button"
@@ -105,6 +113,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  headerLink: { marginRight: 16 },
   menu: { flex: 1, paddingHorizontal: 12 },
   title: {
     paddingHorizontal: 12,

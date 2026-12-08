@@ -1,3 +1,4 @@
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, radius } from '@/theme';
@@ -7,12 +8,22 @@ type Props = {
   onPress: () => void;
   variant?: 'primary' | 'info' | 'warning' | 'outline' | 'danger';
   disabled?: boolean;
+  /** Shown before the label, in the same color. */
+  icon?: SymbolViewProps['name'];
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, onPress, variant = 'primary', disabled, style }: Props) {
+export function Button({ label, onPress, variant = 'primary', disabled, icon, style }: Props) {
   // Filled buttons keep their color and white text when disabled, just lighter.
   const isSolid = variant === 'primary' || variant === 'info' || variant === 'warning';
+  const color =
+    disabled && !isSolid
+      ? colors.disabled
+      : isSolid
+        ? colors.onPrimary
+        : variant === 'danger'
+          ? colors.danger
+          : colors.primary;
   return (
     <Pressable
       accessibilityRole="button"
@@ -30,16 +41,8 @@ export function Button({ label, onPress, variant = 'primary', disabled, style }:
         disabled && (isSolid ? solidDisabled[variant] : styles.disabled),
         style,
       ]}>
-      <Text
-        style={[
-          styles.label,
-          isSolid && styles.labelOnPrimary,
-          variant === 'outline' && styles.labelOutline,
-          variant === 'danger' && styles.labelDanger,
-          disabled && !isSolid && styles.labelDisabled,
-        ]}>
-        {label}
-      </Text>
+      {icon && <SymbolView name={icon} tintColor={color} size={18} />}
+      <Text style={[styles.label, { color }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -52,6 +55,8 @@ const solidDisabled = {
 
 const styles = StyleSheet.create({
   base: {
+    flexDirection: 'row',
+    gap: 8,
     minHeight: 48,
     paddingHorizontal: 16,
     borderRadius: radius.md,
@@ -68,8 +73,4 @@ const styles = StyleSheet.create({
   warning: { backgroundColor: colors.warning },
   disabled: { borderColor: colors.disabled },
   label: { fontSize: 16, fontWeight: '600' },
-  labelOnPrimary: { color: colors.onPrimary },
-  labelOutline: { color: colors.primary },
-  labelDanger: { color: colors.danger },
-  labelDisabled: { color: colors.disabled },
 });
