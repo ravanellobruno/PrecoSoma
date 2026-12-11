@@ -1,6 +1,11 @@
-import { Drawer, type DrawerContentComponentProps } from 'expo-router/drawer';
+import {
+  Drawer,
+  type DrawerContentComponentProps,
+  type DrawerNavigationOptions,
+} from 'expo-router/drawer';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { LegacyPanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeaderLink } from '@/components/header-link';
@@ -18,6 +23,18 @@ const LINKS = [
 
 // The default header is 56–64pt tall; this keeps the title compact so content starts sooner.
 const HEADER_HEIGHT = 48;
+
+// Horizontal distance a finger must move before it counts as a swipe on the drawer. While the
+// menu is open its swipe-to-close covers the whole screen and starts after 5dp, so a tap on a
+// link that drifted slightly was taken as a swipe: the tap was cancelled and the menu stayed open.
+const SWIPE_START_DISTANCE = 20;
+// The drawer hands over a `Gesture.Pan()` builder, but expo-router types it as gesture-handler
+// 3's new `PanGesture`, hence the cast.
+const configureDrawerGesture = ((gesture: LegacyPanGesture) =>
+  gesture.activeOffsetX([
+    -SWIPE_START_DISTANCE,
+    SWIPE_START_DISTANCE,
+  ])) as unknown as DrawerNavigationOptions['configureGestureHandler'];
 
 export default function DrawerLayout() {
   const insets = useSafeAreaInsets();
@@ -60,6 +77,7 @@ export default function DrawerLayout() {
         // snapped shut. With no strip it opens only from the button; once open, swiping still
         // closes it from anywhere on screen.
         swipeEdgeWidth: 0,
+        configureGestureHandler: configureDrawerGesture,
       })}>
       <Drawer.Screen name="index" options={{ title: 'Nova compra' }} />
       <Drawer.Screen name="history" options={{ title: 'Histórico' }} />
