@@ -4,8 +4,9 @@ import * as Sharing from 'expo-sharing';
 
 import { totalCents, type Item } from '@/db';
 import { formatCents, formatDateTime } from '@/lib/format';
+import { buildXlsx, type Cell } from '@/lib/xlsx';
 
-export type ExportFormat = 'pdf' | 'csv';
+export type ExportFormat = 'pdf' | 'xlsx';
 
 /** What is exported: the purchase as shown on screen, unsaved edits included. */
 export type PurchaseExport = {
@@ -24,39 +25,48 @@ function baseFileName(purchasedAt: number): string {
   return `compra-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
 }
 
-/** 1250 -> "12,50": a number a spreadsheet set to Portuguese reads as such. */
-function decimal(cents: number): string {
-  const sign = cents < 0 ? '-' : '';
-  const abs = Math.abs(cents);
-  return `${sign}${Math.floor(abs / 100)},${pad(abs % 100)}`;
-}
-
-function csvField(value: string): string {
-  return /[";\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}
+/** Rows above the table: "Compra", "Local", "Data" and a blank one. */
+const TABLE_START_ROW = 5;
 
 /**
- * Semicolon-separated, as Excel and Google Sheets expect in Brazil (the comma is the decimal
- * separator). Starts with a BOM so Excel opens the accents as UTF-8.
+ * One sheet: the name, place and date, then a table of the items with real numbers (prices shown
+ * as R$), so the spreadsheet can sum and sort them; the total is a formula over the subtotals.
  */
-export function purchaseCsv(purchase: PurchaseExport): string {
-  const rows: string[][] = [
-    ['Compra', purchase.name ?? ''],
-    ['Local', purchase.place ?? ''],
-    ['Data', formatDateTime(purchase.purchasedAt)],
+export function purchaseXlsx(purchase: PurchaseExport): Uint8Array {
+  const items = [...purchase.items].reverse();
+  const firstItemRow = TABLE_START_ROW + 1;
+  const lastItemRow = TABLE_START_ROW + items.length;
+  const total = totalCents(purchase.items) / 100;
+
+  const rows: Cell[][] = [
+    [{ text: 'Compra', bold: true }, { text: purchase.name ?? '' }],
+    [{ text: 'Local', bold: true }, { text: purchase.place ?? '' }],
+    [{ text: 'Data', bold: true }, { text: formatDateTime(purchase.purchasedAt) }],
     [],
-    ['Descrição', 'Quantidade', 'Preço unitário', 'Subtotal'],
-    ...[...purchase.items].reverse().map((item) => [
-      item.description ?? '',
-      // "Sem quantidade": the price is the total paid.
-      item.by_weight ? '' : String(item.quantity),
-      decimal(item.price_cents),
-      decimal(item.price_cents * item.quantity),
+    ['Descrição', 'Quantidade', 'Preço unitário', 'Subtotal'].map((text) => ({ text, bold: true })),
+    ...items.map((item): Cell[] => [
+      { text: item.description ?? '' },
+      // "Sem quantidade": the price is the total paid, so the quantity is left blank.
+      item.by_weight ? null : { number: item.quantity },
+      { number: item.price_cents / 100, currency: true },
+      { number: (item.price_cents * item.quantity) / 100, currency: true },
     ]),
     [],
-    ['Total', '', '', decimal(totalCents(purchase.items))],
+    [
+      { text: 'Total', bold: true },
+      null,
+      null,
+      items.length > 0
+        ? {
+            formula: `SUM(D${firstItemRow}:D${lastItemRow})`,
+            value: total,
+            currency: true,
+            bold: true,
+          }
+        : { number: 0, currency: true, bold: true },
+    ],
   ];
-  return '﻿' + rows.map((row) => row.map(csvField).join(';')).join('\r\n') + '\r\n';
+  return buildXlsx({ name: 'Compra', rows, columnWidths: [40, 12, 16, 14] });
 }
 
 function escapeHtml(value: string): string {
@@ -122,14 +132,23 @@ export function purchaseHtml(purchase: PurchaseExport): string {
 </html>`;
 }
 
-/** Writes the purchase as a PDF or CSV file and opens the system share sheet for it. */
+const SHARE_TYPES: Record<ExportFormat, { mimeType: string; UTI: string; dialogTitle: string }> = {
+  pdf: { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Compartilhar PDF' },
+  xlsx: {
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    UTI: 'org.openxmlformats.spreadsheetml.sheet',
+    dialogTitle: 'Compartilhar planilha',
+  },
+};
+
+/** Writes the purchase as a PDF or Excel file and opens the system share sheet for it. */
 export async function sharePurchase(purchase: PurchaseExport, format: ExportFormat) {
   const target = new File(Paths.cache, `${baseFileName(purchase.purchasedAt)}.${format}`);
   if (target.exists) target.delete();
 
-  if (format === 'csv') {
+  if (format === 'xlsx') {
     target.create();
-    await target.write(purchaseCsv(purchase));
+    await target.write(purchaseXlsx(purchase));
   } else {
     // A4 at 72 PPI. The PDF is written under a random name; moved so it is shared with a clear one.
     const { uri } = await Print.printToFileAsync({
@@ -140,9 +159,5 @@ export async function sharePurchase(purchase: PurchaseExport, format: ExportForm
     await new File(uri).move(target);
   }
 
-  await Sharing.shareAsync(target.uri, {
-    mimeType: format === 'pdf' ? 'application/pdf' : 'text/csv',
-    UTI: format === 'pdf' ? 'com.adobe.pdf' : 'public.comma-separated-values-text',
-    dialogTitle: format === 'pdf' ? 'Compartilhar PDF' : 'Compartilhar CSV',
-  });
+  await Sharing.shareAsync(target.uri, SHARE_TYPES[format]);
 }

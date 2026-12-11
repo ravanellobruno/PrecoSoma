@@ -246,7 +246,7 @@ export default function PurchaseDetailScreen() {
     };
     Alert.alert('Exportar compra', 'Escolha o formato do arquivo.', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'CSV', onPress: () => share('csv') },
+      { text: 'Excel', onPress: () => share('xlsx') },
       { text: 'PDF', onPress: () => share('pdf') },
     ]);
   }
@@ -284,7 +284,7 @@ export default function PurchaseDetailScreen() {
                 <View style={styles.headerActions}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Exportar compra (PDF ou CSV)"
+                    accessibilityLabel="Exportar compra (PDF ou Excel)"
                     hitSlop={8}
                     onPress={handleExport}>
                     <SymbolView
