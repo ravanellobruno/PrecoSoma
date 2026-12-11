@@ -43,7 +43,8 @@ function sameItems(a: Item[], b: Item[]): boolean {
         item.id === b[i].id &&
         item.description === b[i].description &&
         item.price_cents === b[i].price_cents &&
-        item.quantity === b[i].quantity,
+        item.quantity === b[i].quantity &&
+        item.by_weight === b[i].by_weight,
     )
   );
 }
@@ -101,7 +102,8 @@ export default function PurchaseDetailScreen() {
       id: nextTempId.current--,
       description: item.description,
       price_cents: item.priceCents,
-      quantity: item.quantity,
+      quantity: item.byWeight ? 1 : item.quantity,
+      by_weight: item.byWeight ? 1 : 0,
     };
     setItems((current) => [added, ...current]);
   }, []);
@@ -144,7 +146,8 @@ export default function PurchaseDetailScreen() {
               ...item,
               description: changes.description,
               price_cents: changes.priceCents,
-              quantity: changes.quantity,
+              quantity: changes.byWeight ? 1 : changes.quantity,
+              by_weight: changes.byWeight ? 1 : 0,
             }
           : item,
       ),

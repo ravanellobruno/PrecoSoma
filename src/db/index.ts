@@ -5,6 +5,8 @@ export type Item = {
   description: string | null;
   price_cents: number;
   quantity: number;
+  /** 1 when sold by weight (por kg): `price_cents` is what was paid and `quantity` is 1. */
+  by_weight: number;
 };
 
 export type Purchase = {
@@ -41,7 +43,7 @@ export type Product = Place;
 
 export const DATABASE_NAME = 'precosoma.db';
 
-const DATABASE_VERSION = 6;
+const DATABASE_VERSION = 7;
 
 /** Schema versioning via PRAGMA user_version. Add `if (version < N)` blocks for future migrations. */
 export async function migrate(db: SQLiteDatabase) {
@@ -111,6 +113,10 @@ export async function migrate(db: SQLiteDatabase) {
 
   if (version < 6) {
     await db.execAsync('ALTER TABLE purchases ADD COLUMN name TEXT');
+  }
+
+  if (version < 7) {
+    await db.execAsync('ALTER TABLE items ADD COLUMN by_weight INTEGER NOT NULL DEFAULT 0');
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
@@ -198,16 +204,18 @@ export async function savePurchase(
         description: item.description,
         priceCents: item.price_cents,
         quantity: item.quantity,
+        byWeight: item.by_weight === 1,
       });
     }
     // The list is newest first, so insert from the end to keep that order by id.
     for (const item of changes.items.filter((i) => i.id < 0).reverse()) {
       await db.runAsync(
-        'INSERT INTO items (purchase_id, description, price_cents, quantity) VALUES (?, ?, ?, ?)',
+        'INSERT INTO items (purchase_id, description, price_cents, quantity, by_weight) VALUES (?, ?, ?, ?, ?)',
         purchaseId,
         item.description,
         item.price_cents,
         item.quantity,
+        item.by_weight,
       );
     }
     await addProductsOf(db, purchaseId);
@@ -216,10 +224,18 @@ export async function savePurchase(
 
 export function listItems(db: SQLiteDatabase, purchaseId: number): Promise<Item[]> {
   return db.getAllAsync<Item>(
-    'SELECT id, description, price_cents, quantity FROM items WHERE purchase_id = ? ORDER BY id DESC',
+    'SELECT id, description, price_cents, quantity, by_weight FROM items WHERE purchase_id = ? ORDER BY id DESC',
     purchaseId,
   );
 }
+
+/** An item as typed in the forms. `byWeight` (por kg) means the price is what was paid, quantity 1. */
+export type NewItemFields = {
+  description: string | null;
+  priceCents: number;
+  quantity: number;
+  byWeight?: boolean;
+};
 
 /**
  * Adds an item to the given purchase, or to the one in progress (starting one if needed)
@@ -227,18 +243,19 @@ export function listItems(db: SQLiteDatabase, purchaseId: number): Promise<Item[
  */
 export async function addItem(
   db: SQLiteDatabase,
-  item: { description: string | null; priceCents: number; quantity: number },
+  item: NewItemFields,
   targetPurchaseId?: number,
 ) {
   await db.withTransactionAsync(async () => {
     const purchaseId =
       targetPurchaseId ?? (await getCurrentPurchaseId(db)) ?? (await insertPurchase(db));
     await db.runAsync(
-      'INSERT INTO items (purchase_id, description, price_cents, quantity) VALUES (?, ?, ?, ?)',
+      'INSERT INTO items (purchase_id, description, price_cents, quantity, by_weight) VALUES (?, ?, ?, ?, ?)',
       purchaseId,
       item.description,
       item.priceCents,
-      item.quantity,
+      item.byWeight ? 1 : item.quantity,
+      item.byWeight ? 1 : 0,
     );
   });
 }
@@ -246,13 +263,14 @@ export async function addItem(
 export async function updateItem(
   db: SQLiteDatabase,
   itemId: number,
-  item: { description: string | null; priceCents: number; quantity: number },
+  item: NewItemFields,
 ) {
   await db.runAsync(
-    'UPDATE items SET description = ?, price_cents = ?, quantity = ? WHERE id = ?',
+    'UPDATE items SET description = ?, price_cents = ?, quantity = ?, by_weight = ? WHERE id = ?',
     item.description,
     item.priceCents,
-    item.quantity,
+    item.byWeight ? 1 : item.quantity,
+    item.byWeight ? 1 : 0,
     itemId,
   );
 }
@@ -291,11 +309,12 @@ export async function copyToCurrentPurchase(
     // Inserted from the end, so the copy keeps the original order by id.
     for (const item of [...source.items].reverse()) {
       await db.runAsync(
-        'INSERT INTO items (purchase_id, description, price_cents, quantity) VALUES (?, ?, ?, ?)',
+        'INSERT INTO items (purchase_id, description, price_cents, quantity, by_weight) VALUES (?, ?, ?, ?, ?)',
         purchaseId,
         item.description,
         item.price_cents,
         item.quantity,
+        item.by_weight,
       );
     }
   });

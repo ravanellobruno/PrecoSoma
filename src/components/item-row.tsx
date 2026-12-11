@@ -20,9 +20,12 @@ export function ItemRow({ item, onEdit, onDelete }: Props) {
             {item.description}
           </Text>
         )}
-        <Text style={styles.detail}>
-          {item.quantity} × {formatCents(item.price_cents)}
-        </Text>
+        {/* Without a quantity the price is the total paid, already shown on the right. */}
+        {!item.by_weight && (
+          <Text style={styles.detail}>
+            {`${item.quantity} × ${formatCents(item.price_cents)}`}
+          </Text>
+        )}
       </View>
       <Text style={styles.subtotal}>{formatCents(item.price_cents * item.quantity)}</Text>
       {onEdit && (

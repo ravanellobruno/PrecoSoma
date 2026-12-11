@@ -29,20 +29,25 @@ import {
   useAutocomplete,
 } from '@/components/autocomplete';
 import { Button } from '@/components/button';
+import { Checkbox } from '@/components/checkbox';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { PriceInput } from '@/components/price-input';
 import { fadeIn, motionFill, slideUp } from '@/components/motion';
-import { addItem } from '@/db';
+import { addItem, type NewItemFields } from '@/db';
 import { readBarcode } from '@/lib/barcode';
 import { formatCents } from '@/lib/format';
 import { type Rect, type TagReading } from '@/lib/price-tag';
 import { readPhoto } from '@/lib/read-photo';
+import { deleteTempFile } from '@/lib/temp-file';
 import { colors, radius } from '@/theme';
 
 type Size = { width: number; height: number };
 
 /** `photoUri` is null when the price came from a QR code / barcode, which has no photo. */
 type Result = { photoUri: string | null; reading: TagReading; code?: string };
+
+/** The item as filled in the modal; the price is the one picked from the reading. */
+type ScannedItemFields = Omit<NewItemFields, 'priceCents'>;
 
 const MAX_QUANTITY = 999;
 /** Selection index of the "Outro preço" option, after the suggested prices. */
@@ -100,6 +105,19 @@ export default function ScanScreen() {
 
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
 
+  // The photo is only kept while its result is on screen: deleted on "Tirar outra foto", on
+  // adding the price and on leaving the screen.
+  const photoUri = result?.photoUri;
+  useEffect(() => () => deleteTempFile(photoUri), [photoUri]);
+  // False once the screen is closed: a photo still being read then has no result to delete it.
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+
   if (!permission) return <View style={styles.camera} />;
 
   if (!permission.granted) {
@@ -131,11 +149,20 @@ export default function ScanScreen() {
   async function capture() {
     if (reading || !camera.current) return;
     setReading(true);
+    let photoUri: string | undefined;
     try {
       const photo = await camera.current.takePictureAsync({ quality: 0.8 });
+      photoUri = photo.uri;
       const region = view.width > 0 ? toPhotoRect(guide, view, photo) : undefined;
-      setResult({ photoUri: photo.uri, reading: await readPhoto(photo, region) });
+      const photoReading = await readPhoto(photo, region);
+      if (!mounted.current) {
+        deleteTempFile(photo.uri);
+        return;
+      }
+      setResult({ photoUri: photo.uri, reading: photoReading });
     } catch {
+      // No result shows it, so nothing else would delete it.
+      deleteTempFile(photoUri);
       Alert.alert('Não foi possível ler a etiqueta', 'Tente de novo ou digite o preço.');
     } finally {
       setReading(false);
@@ -166,7 +193,7 @@ export default function ScanScreen() {
     setResult(null);
   }
 
-  async function add(item: { description: string | null; quantity: number }) {
+  async function add(item: ScannedItemFields) {
     if (picked === null) return;
     if (purchaseId) {
       // A finished purchase only changes when confirmed on its screen, so hand the item over to it.
@@ -337,7 +364,13 @@ function ResultSheet({
   return (
     <KeyboardAvoidingView behavior="padding" style={[StyleSheet.absoluteFill, styles.result]}>
       {result.photoUri ? (
-        <Image source={{ uri: result.photoUri }} style={styles.photo} contentFit="cover" />
+        // Not cached: expo-image would otherwise keep a copy of the photo on disk.
+        <Image
+          source={{ uri: result.photoUri }}
+          cachePolicy="none"
+          style={styles.photo}
+          contentFit="cover"
+        />
       ) : (
         <View style={[styles.photo, styles.codePreview]}>
           <SymbolView
@@ -452,10 +485,12 @@ function AddItemModal({
 }: {
   priceCents: number;
   bottomInset: number;
-  onAdd: (item: { description: string | null; quantity: number }) => Promise<void>;
+  onAdd: (item: ScannedItemFields) => Promise<void>;
   onClose: () => void;
 }) {
   const [quantity, setQuantity] = useState(1);
+  // "Sem quantidade" (e.g. sold by weight): the price is what was paid, so no quantity.
+  const [byWeight, setByWeight] = useState(false);
   const [description, setDescription] = useState('');
   const autocomplete = useAutocomplete(description, setDescription, PRODUCTS);
   const descriptionOpen = autocomplete.suggestions.length > 0;
@@ -465,7 +500,11 @@ function AddItemModal({
     if (saving) return;
     setSaving(true);
     try {
-      await onAdd({ description: description.trim() || null, quantity });
+      await onAdd({
+        description: description.trim() || null,
+        quantity: byWeight ? 1 : quantity,
+        byWeight,
+      });
     } catch {
       setSaving(false);
       Alert.alert('Não foi possível adicionar o item', 'Tente de novo.');
@@ -486,19 +525,37 @@ function AddItemModal({
               <Text style={styles.selectedValue}>{formatCents(priceCents)}</Text>
 
               <Text style={styles.fieldLabel}>Quantidade</Text>
-              <View style={styles.stepper}>
+              <View style={styles.quantityRow}>
+                {!byWeight && (
+                  <View style={styles.stepper}>
+                    <Pressable
+                      accessibilityLabel="Diminuir quantidade"
+                      style={styles.stepperButton}
+                      onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
+                      <Text style={styles.stepperText}>−</Text>
+                    </Pressable>
+                    <Text style={styles.quantity}>{quantity}</Text>
+                    <Pressable
+                      accessibilityLabel="Aumentar quantidade"
+                      style={styles.stepperButton}
+                      onPress={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}>
+                      <Text style={styles.stepperText}>+</Text>
+                    </Pressable>
+                  </View>
+                )}
+                {/* The whole row toggles; the box itself only shows the state. */}
                 <Pressable
-                  accessibilityLabel="Diminuir quantidade"
-                  style={styles.stepperButton}
-                  onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
-                  <Text style={styles.stepperText}>−</Text>
-                </Pressable>
-                <Text style={styles.quantity}>{quantity}</Text>
-                <Pressable
-                  accessibilityLabel="Aumentar quantidade"
-                  style={styles.stepperButton}
-                  onPress={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}>
-                  <Text style={styles.stepperText}>+</Text>
+                  accessibilityRole="checkbox"
+                  accessibilityLabel="Sem quantidade"
+                  accessibilityHint="O preço é o total pago"
+                  accessibilityState={{ checked: byWeight }}
+                  hitSlop={8}
+                  style={styles.weightRow}
+                  onPress={() => setByWeight((w) => !w)}>
+                  <View style={styles.passThrough}>
+                    <Checkbox checked={byWeight} onPress={() => {}} label="Sem quantidade" />
+                  </View>
+                  <Text style={styles.weightLabel}>Sem quantidade</Text>
                 </Pressable>
               </View>
 
@@ -536,7 +593,7 @@ function AddItemModal({
               <View style={styles.actions}>
                 <Button label="Voltar" variant="outline" onPress={onClose} style={styles.action} />
                 <Button
-                  label={`Adicionar · ${formatCents(priceCents * quantity)}`}
+                  label={`Adicionar · ${formatCents(byWeight ? priceCents : priceCents * quantity)}`}
                   disabled={saving}
                   onPress={handleAdd}
                   style={styles.action}
@@ -712,6 +769,11 @@ const styles = StyleSheet.create({
 
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   fieldLabel: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
+  // As tall as the stepper, so the fields below do not move when it hides.
+  quantityRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 48 },
+  weightRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  weightLabel: { fontSize: 15, color: colors.text },
+  passThrough: { pointerEvents: 'none' },
   nameField: {
     flexDirection: 'row',
     alignItems: 'center',

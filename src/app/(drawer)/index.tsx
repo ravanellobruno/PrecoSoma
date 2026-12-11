@@ -26,6 +26,7 @@ import {
   updateItem,
   updatePurchase,
   type Item,
+  type NewItemFields,
   type Purchase,
 } from '@/db';
 import { formatCents, pluralize } from '@/lib/format';
@@ -111,11 +112,7 @@ export default function CurrentPurchaseScreen() {
     });
   }
 
-  async function handleSave(changes: {
-    description: string | null;
-    priceCents: number;
-    quantity: number;
-  }) {
+  async function handleSave(changes: NewItemFields) {
     if (!editing) return;
     await updateItem(db, editing.id, changes);
     setEditing(null);

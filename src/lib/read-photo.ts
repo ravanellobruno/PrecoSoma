@@ -2,6 +2,7 @@ import { recognizeText } from '@infinitered/react-native-mlkit-text-recognition'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { mergeReadings, readPriceTag, type Rect, type TagReading } from '@/lib/price-tag';
+import { deleteTempFile } from '@/lib/temp-file';
 
 type Photo = { uri: string; width: number; height: number };
 
@@ -30,7 +31,8 @@ export async function readPhoto(photo: Photo, region?: Rect): Promise<TagReading
     const rendered = await context.resize({ width, height: null }).renderAsync();
     const image = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
 
-    const text = await recognizeText(image.uri);
+    // The copy is only needed for the OCR: deleted right after, even if reading fails.
+    const text = await recognizeText(image.uri).finally(() => deleteTempFile(image.uri));
     const reading = readPriceTag(text.blocks.flatMap((block) => block.lines));
     // Digit sizes are relative to the image height, so the scales can be compared.
     const candidates = reading.candidates.map((c) => ({ ...c, size: c.size / image.height }));

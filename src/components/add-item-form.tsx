@@ -18,8 +18,10 @@ import {
   useAutocomplete,
 } from '@/components/autocomplete';
 import { Button } from '@/components/button';
+import { Checkbox } from '@/components/checkbox';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { PriceInput } from '@/components/price-input';
+import type { NewItemFields } from '@/db';
 import { formatCents } from '@/lib/format';
 import { colors, radius } from '@/theme';
 
@@ -32,7 +34,7 @@ const CAN_SCAN = Platform.OS !== 'web';
 // Space between the suggestions and the description field below them.
 const SUGGESTIONS_GAP = 6;
 
-export type NewItem = { description: string | null; priceCents: number; quantity: number };
+export type NewItem = NewItemFields;
 
 type Props = {
   /** Purchase the camera screen hands scanned items back to; omitted for the one in progress. */
@@ -53,6 +55,8 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
 
   const [priceCents, setPriceCents] = useState(0);
   const [quantity, setQuantity] = useState(1);
+  // "Sem quantidade" (e.g. sold by weight): the price typed is what was paid, so no quantity.
+  const [byWeight, setByWeight] = useState(false);
   const [description, setDescription] = useState('');
   const autocomplete = useAutocomplete(description, setDescription, PRODUCTS);
   const [descriptionRowHeight, setDescriptionRowHeight] = useState(48);
@@ -64,15 +68,21 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
     return () => clearTimeout(timer);
   }, [focusPrice]);
 
-  const lineTotal = priceCents * quantity;
+  const lineTotal = byWeight ? priceCents : priceCents * quantity;
   // A price or just a description is enough: the price can be filled in later by editing it.
   const canAdd = priceCents > 0 || description.trim() !== '';
 
   async function handleAdd() {
     if (!canAdd) return;
-    await onAdd({ description: description.trim() || null, priceCents, quantity });
+    await onAdd({
+      description: description.trim() || null,
+      priceCents,
+      quantity: byWeight ? 1 : quantity,
+      byWeight,
+    });
     setPriceCents(0);
     setQuantity(1);
+    setByWeight(false);
     setDescription('');
   }
 
@@ -83,6 +93,20 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
     <>
       <DismissKeyboard>
         <View style={[styles.form, { paddingBottom }]}>
+          {/* The whole row toggles; the box itself only shows the state. */}
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityLabel="Sem quantidade"
+            accessibilityHint="O preço é o total pago"
+            accessibilityState={{ checked: byWeight }}
+            hitSlop={8}
+            style={styles.weightRow}
+            onPress={() => setByWeight((w) => !w)}>
+            <View style={styles.passThrough}>
+              <Checkbox checked={byWeight} onPress={() => {}} label="Sem quantidade" size="small" />
+            </View>
+            <Text style={styles.weightLabel}>Sem quantidade</Text>
+          </Pressable>
           <View style={styles.formRow}>
             {CAN_SCAN && (
               <Pressable
@@ -111,21 +135,23 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
               cents={priceCents}
               onChangeCents={setPriceCents}
             />
-            <View style={styles.stepper}>
-              <Pressable
-                accessibilityLabel="Diminuir quantidade"
-                style={styles.stepperButton}
-                onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
-                <Text style={styles.stepperText}>−</Text>
-              </Pressable>
-              <Text style={styles.quantity}>{quantity}</Text>
-              <Pressable
-                accessibilityLabel="Aumentar quantidade"
-                style={styles.stepperButton}
-                onPress={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}>
-                <Text style={styles.stepperText}>+</Text>
-              </Pressable>
-            </View>
+            {!byWeight && (
+              <View style={styles.stepper}>
+                <Pressable
+                  accessibilityLabel="Diminuir quantidade"
+                  style={styles.stepperButton}
+                  onPress={() => setQuantity((q) => Math.max(1, q - 1))}>
+                  <Text style={styles.stepperText}>−</Text>
+                </Pressable>
+                <Text style={styles.quantity}>{quantity}</Text>
+                <Pressable
+                  accessibilityLabel="Aumentar quantidade"
+                  style={styles.stepperButton}
+                  onPress={() => setQuantity((q) => Math.min(MAX_QUANTITY, q + 1))}>
+                  <Text style={styles.stepperText}>+</Text>
+                </Pressable>
+              </View>
+            )}
           </View>
           <View
             style={styles.formRow}
@@ -234,6 +260,10 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  // Right-aligned, above the quantity stepper it hides.
+  weightRow: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-end' },
+  weightLabel: { fontSize: 14, color: colors.textSecondary },
+  passThrough: { pointerEvents: 'none' },
   stepperButton: { width: 44, height: 46, alignItems: 'center', justifyContent: 'center' },
   stepperText: { fontSize: 24, color: colors.primary, fontWeight: '600' },
   quantity: {
