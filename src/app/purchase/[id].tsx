@@ -1,6 +1,7 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
+import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -32,6 +33,7 @@ import {
   type Item,
   type Purchase,
 } from '@/db';
+import { sharePurchase, type ExportFormat, type PurchaseExport } from '@/lib/export-purchase';
 import { formatDateTime, pluralize } from '@/lib/format';
 import { colors } from '@/theme';
 
@@ -226,6 +228,29 @@ export default function PurchaseDetailScreen() {
     );
   }
 
+  // Exports what is on screen (edits included), like "Duplicar".
+  function handleExport() {
+    if (!purchase) return;
+    const data: PurchaseExport = {
+      name: draft.name !== undefined ? draft.name : purchase.name,
+      place: draft.place !== undefined ? draft.place : purchase.place,
+      purchasedAt: draft.purchasedAt ?? purchase.purchased_at,
+      items,
+    };
+    const share = async (format: ExportFormat) => {
+      try {
+        await sharePurchase(data, format);
+      } catch {
+        Alert.alert('Não foi possível exportar a compra', 'Tente de novo.');
+      }
+    };
+    Alert.alert('Exportar compra', 'Escolha o formato do arquivo.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'CSV', onPress: () => share('csv') },
+      { text: 'PDF', onPress: () => share('pdf') },
+    ]);
+  }
+
   function handleDelete() {
     Alert.alert('Excluir compra?', 'Esta ação não pode ser desfeita.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -257,6 +282,17 @@ export default function PurchaseDetailScreen() {
               headerTitleStyle: { color: colors.text, fontSize: 16 },
               headerRight: () => (
                 <View style={styles.headerActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Exportar compra (PDF ou CSV)"
+                    hitSlop={8}
+                    onPress={handleExport}>
+                    <SymbolView
+                      name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }}
+                      tintColor={colors.primary}
+                      size={22}
+                    />
+                  </Pressable>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Duplicar compra"
