@@ -1,4 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Drawer } from 'expo-router/drawer';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
@@ -9,6 +10,8 @@ import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
+import { HeaderLink } from '@/components/header-link';
+import { alertImportFailed, ImportButton } from '@/components/import-button';
 import { Loader } from '@/components/loader';
 import { ItemRow } from '@/components/item-row';
 import { PurchaseDateFields, PurchaseNamePlaceFields } from '@/components/purchase-fields';
@@ -16,6 +19,7 @@ import { TotalCard } from '@/components/total-card';
 import {
   addItem,
   clearItems,
+  copyToCurrentPurchase,
   deleteItem,
   ensureCurrentPurchaseId,
   finishPurchase,
@@ -30,6 +34,7 @@ import {
   type Purchase,
 } from '@/db';
 import { formatCents, pluralize } from '@/lib/format';
+import { describeImportItems, type PurchaseImport } from '@/lib/import-purchase';
 import { colors } from '@/theme';
 
 export default function CurrentPurchaseScreen() {
@@ -149,6 +154,55 @@ export default function CurrentPurchaseScreen() {
     ]);
   }
 
+  /**
+   * Once confirmed, brings the purchase read from a file here, to go on with and finish later. As
+   * when duplicating, the date stays the one of this purchase.
+   */
+  function confirmImport(imported: PurchaseImport) {
+    const copy = async (mode: 'replace' | 'append') => {
+      try {
+        await saveQueue.current;
+        await copyToCurrentPurchase(
+          db,
+          {
+            name: imported.name,
+            place: imported.place,
+            // Newest first, as the items are listed; the file has them in the order added.
+            items: [...imported.items].reverse().map((item) => ({
+              description: item.description,
+              price_cents: item.priceCents,
+              quantity: item.quantity,
+              by_weight: item.byWeight ? 1 : 0,
+            })),
+          },
+          mode,
+        );
+        await refresh(true);
+      } catch (error) {
+        alertImportFailed(error);
+      }
+    };
+    const summary = describeImportItems(imported);
+
+    if (items.length === 0) {
+      Alert.alert('Importar para a Nova compra?', summary, [
+        { text: 'Cancelar', style: 'cancel' },
+        // With no items, only a name or place may be filled in already: those are kept.
+        { text: 'Importar', onPress: () => copy('append') },
+      ]);
+      return;
+    }
+    Alert.alert(
+      'Importar para a Nova compra?',
+      `${summary}\n\nA Nova compra já tem ${pluralize(items.length, 'item', 'itens')}. Juntar os do arquivo a eles, ou substituir?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Substituir', style: 'destructive', onPress: () => copy('replace') },
+        { text: 'Juntar', onPress: () => copy('append') },
+      ],
+    );
+  }
+
   function handleFinish() {
     if (purchaseId === null) return;
     Alert.alert('Finalizar compra?', `Total de ${formatCents(total)} será salvo no histórico.`, [
@@ -169,6 +223,16 @@ export default function CurrentPurchaseScreen() {
       behavior="padding"
       keyboardVerticalOffset={headerHeight}
       style={styles.screen}>
+      <Drawer.Screen
+        options={{
+          headerRight: () => (
+            <View style={styles.headerActions}>
+              <ImportButton onPick={confirmImport} />
+              <HeaderLink label="Histórico" href="/history" />
+            </View>
+          ),
+        }}
+      />
       <View style={styles.content}>
         {/* Taps around the fields close the keyboard; the list does that on its own (and a
             wrapper around it would take its scroll gesture). */}
@@ -253,6 +317,7 @@ const styles = StyleSheet.create({
   // Inside the keyboard padding: the form's suggestions float over this view, not over that.
   content: { flex: 1 },
 
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 18, marginRight: 16 },
   finishButton: { minHeight: 36, paddingHorizontal: 14 },
 
   list: { flex: 1 },

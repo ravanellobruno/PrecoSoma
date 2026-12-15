@@ -44,14 +44,9 @@ export default function DrawerLayout() {
       // always to the first one ("Nova compra").
       backBehavior="fullHistory"
       drawerContent={(props) => <DrawerMenu {...props} />}
-      screenOptions={({ navigation, route }) => ({
-        // Every screen links to a new purchase; the new purchase itself, to the history.
-        headerRight: () =>
-          route.name === 'index' ? (
-            <HeaderLink label="Histórico" href="/history" style={styles.headerLink} />
-          ) : (
-            <HeaderLink label="Nova compra" href="/" style={styles.headerLink} />
-          ),
+      screenOptions={({ navigation }) => ({
+        // Every screen links to a new purchase; the new purchase itself sets its own actions.
+        headerRight: () => <HeaderLink label="Nova compra" href="/" style={styles.headerLink} />,
         headerLeft: () => (
           <Pressable
             accessibilityRole="button"

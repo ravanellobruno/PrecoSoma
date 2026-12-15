@@ -16,9 +16,15 @@ import {
   NO_FILTERS,
   type Filters,
 } from '@/components/history-filters';
+import { alertImportFailed, ImportButton } from '@/components/import-button';
 import { Pagination } from '@/components/pagination';
 import { Select } from '@/components/select';
-import { deletePurchases, listFinishedPurchases, type PurchaseSummary } from '@/db';
+import {
+  addFinishedPurchase,
+  deletePurchases,
+  listFinishedPurchases,
+  type PurchaseSummary,
+} from '@/db';
 import { formatCents, formatDateTime, pluralize } from '@/lib/format';
 import {
   paginate,
@@ -27,6 +33,7 @@ import {
   type PageSize,
   type SortOrder,
 } from '@/lib/history-list';
+import { describeImport, type PurchaseImport } from '@/lib/import-purchase';
 import { colors, radius } from '@/theme';
 
 export default function HistoryScreen() {
@@ -125,23 +132,48 @@ export default function HistoryScreen() {
     ]);
   }
 
+  /** Once confirmed, adds the purchase read from a file to the list, which stays on screen. */
+  function confirmImport(purchase: PurchaseImport) {
+    Alert.alert('Importar compra?', describeImport(purchase), [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Importar',
+        onPress: async () => {
+          try {
+            await addFinishedPurchase(db, purchase);
+          } catch (error) {
+            alertImportFailed(error);
+            return;
+          }
+          await load();
+          Alert.alert('Compra importada com sucesso');
+        },
+      },
+    ]);
+  }
+
   return (
     <View style={styles.screen}>
+      {loaded && (
+        <View style={styles.filterBar}>
+          {purchases.length > 0 && (
+            <FiltersButton filters={filters} onPress={() => setFiltersOpen(true)} />
+          )}
+          {countFilters(filters) > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Limpar filtros"
+              hitSlop={8}
+              style={({ pressed }) => pressed && styles.pressed}
+              onPress={() => changeFilters(NO_FILTERS)}>
+              <Text style={styles.clearFilters}>Limpar filtros</Text>
+            </Pressable>
+          )}
+          <ImportButton onPick={confirmImport} style={styles.importButton} />
+        </View>
+      )}
       {purchases.length > 0 && (
         <>
-          <View style={styles.filterBar}>
-            <FiltersButton filters={filters} onPress={() => setFiltersOpen(true)} />
-            {countFilters(filters) > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Limpar filtros"
-                hitSlop={8}
-                style={({ pressed }) => pressed && styles.pressed}
-                onPress={() => changeFilters(NO_FILTERS)}>
-                <Text style={styles.clearFilters}>Limpar filtros</Text>
-              </Pressable>
-            )}
-          </View>
           <View style={styles.listBar}>
             <View style={styles.selectAll}>
               {visible.length > 0 && (
@@ -188,7 +220,7 @@ export default function HistoryScreen() {
           ) : purchases.length === 0 ? (
             <EmptyState
               title="Nenhuma compra finalizada"
-              hint="As compras finalizadas aparecem aqui com a data."
+              hint="As compras finalizadas aparecem aqui com a data. Toque em Importar para trazer uma exportada em PDF ou Excel."
             />
           ) : (
             <EmptyState
@@ -288,6 +320,8 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   clearFilters: { fontSize: 14, fontWeight: '600', color: colors.primary },
+  // Pushed to the right end of the bar.
+  importButton: { marginLeft: 'auto' },
   listBar: {
     flexDirection: 'row',
     alignItems: 'center',

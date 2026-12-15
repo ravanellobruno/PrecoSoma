@@ -1,9 +1,10 @@
 /**
- * Writes a one-sheet Excel workbook (.xlsx): a zip of a few XML files. Just what exporting a
- * purchase needs — text, numbers shown as R$, bold rows, a formula, column widths.
+ * Writes and reads Excel workbooks (.xlsx): a zip of a few XML files. Just what exporting and
+ * importing a purchase need — one sheet with text, numbers shown as R$, bold rows, a formula and
+ * column widths when writing; the plain values of the cells when reading.
  */
 
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 export type Cell =
   | null
@@ -138,5 +139,86 @@ export function buildXlsx(sheet: Sheet): Uint8Array {
     'xl/_rels/workbook.xml.rels': strToU8(WORKBOOK_RELS),
     'xl/styles.xml': strToU8(STYLES),
     'xl/worksheets/sheet1.xml': strToU8(sheetXml(sheet)),
+  });
+}
+
+/** What a cell holds: the result, for a formula; null when empty (or an error). */
+export type CellValue = string | number | null;
+
+/** A sheet larger than this, uncompressed, is not read: no purchase comes close. */
+const MAX_XML_BYTES = 20 * 1024 * 1024;
+
+const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+function unescapeXml(value: string): string {
+  return value.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (entity, hex, decimal, name) => {
+    if (name) return XML_ENTITIES[name] ?? entity;
+    const code = hex ? parseInt(hex, 16) : Number(decimal);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+  });
+}
+
+/** The text in an element: its `<t>` parts together, without the phonetic guides (`<rPh>`). */
+function textOf(xml: string): string {
+  const parts = xml
+    .replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')
+    .matchAll(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g);
+  return unescapeXml([...parts].map((part) => part[1] ?? '').join(''));
+}
+
+const attribute = (attributes: string, name: string) =>
+  new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attributes)?.[1];
+
+/** "A" -> 0, "Z" -> 25, "AA" -> 26. */
+const columnIndex = (name: string) =>
+  [...name].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+
+function readCell(attributes: string, xml: string, sharedStrings: string[]): CellValue {
+  const type = attribute(attributes, 't');
+  if (type === 'inlineStr') return textOf(xml);
+  const value = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(xml)?.[1];
+  if (value === undefined || type === 'e') return null;
+  if (type === 's') return sharedStrings[Number(value)] ?? null;
+  if (type === 'str') return unescapeXml(value);
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+/**
+ * The cells of each sheet, by row and column, whichever program saved the file. Rows and cells left
+ * out of the file are holes or null. Throws if it is not a workbook.
+ */
+export function readXlsx(bytes: Uint8Array): CellValue[][][] {
+  const files = unzipSync(bytes, {
+    filter: ({ name, originalSize }) =>
+      originalSize <= MAX_XML_BYTES &&
+      (name === 'xl/sharedStrings.xml' || /^xl\/worksheets\/[^/]+\.xml$/.test(name)),
+  });
+  const shared = files['xl/sharedStrings.xml'];
+  const sharedStrings = shared
+    ? [...strFromU8(shared).matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map((match) =>
+        textOf(match[1] ?? ''),
+      )
+    : [];
+  const sheets = Object.keys(files).filter((name) => name !== 'xl/sharedStrings.xml');
+  if (sheets.length === 0) throw new Error('Not an Excel workbook');
+
+  return sheets.sort().map((name) => {
+    const rows: CellValue[][] = [];
+    const xml = strFromU8(files[name]);
+    for (const row of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+      const cells: CellValue[] = [];
+      for (const cell of (row[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        // Positions are optional: without one, it is right after the previous.
+        const column = /^[A-Z]+/.exec(attribute(cell[1], 'r') ?? '')?.[0];
+        cells[column ? columnIndex(column) : cells.length] = readCell(
+          cell[1],
+          cell[2] ?? '',
+          sharedStrings,
+        );
+      }
+      rows[Number(attribute(row[1], 'r') ?? rows.length + 1) - 1] = cells;
+    }
+    return rows;
   });
 }

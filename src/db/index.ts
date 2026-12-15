@@ -291,7 +291,7 @@ export async function clearItems(db: SQLiteDatabase, purchaseId: number) {
  */
 export async function copyToCurrentPurchase(
   db: SQLiteDatabase,
-  source: { name: string | null; place: string | null; items: Item[] },
+  source: { name: string | null; place: string | null; items: Omit<Item, 'id'>[] },
   mode: 'replace' | 'append',
 ) {
   await db.withTransactionAsync(async () => {
@@ -326,6 +326,39 @@ export async function finishPurchase(db: SQLiteDatabase, purchaseId: number) {
     await db.runAsync('UPDATE purchases SET finished_at = ? WHERE id = ?', Date.now(), purchaseId);
     const purchase = await getPurchase(db, purchaseId);
     if (purchase?.place) await addPlace(db, purchase.place);
+    await addProductsOf(db, purchaseId);
+  });
+}
+
+/**
+ * Adds a purchase already finished (items in the order they were added), e.g. an imported one; the
+ * one in progress is left alone. Its place and item descriptions join the saved ones, as when
+ * finishing.
+ */
+export async function addFinishedPurchase(
+  db: SQLiteDatabase,
+  purchase: {
+    name: string | null;
+    place: string | null;
+    purchasedAt: number;
+    items: NewItemFields[];
+  },
+) {
+  await db.withTransactionAsync(async () => {
+    const purchaseId = await insertPurchase(db);
+    await updatePurchase(db, purchaseId, purchase);
+    for (const item of purchase.items) {
+      await db.runAsync(
+        'INSERT INTO items (purchase_id, description, price_cents, quantity, by_weight) VALUES (?, ?, ?, ?, ?)',
+        purchaseId,
+        item.description,
+        item.priceCents,
+        item.byWeight ? 1 : item.quantity,
+        item.byWeight ? 1 : 0,
+      );
+    }
+    await db.runAsync('UPDATE purchases SET finished_at = ? WHERE id = ?', Date.now(), purchaseId);
+    if (purchase.place) await addPlace(db, purchase.place);
     await addProductsOf(db, purchaseId);
   });
 }
