@@ -51,6 +51,8 @@ export default function CurrentPurchaseScreen() {
   const [editing, setEditing] = useState<Item | null>(null);
   // Changes whenever the fields must show another purchase; starting one by typing must not.
   const [fieldsKey, setFieldsKey] = useState(0);
+  // True while the camera screen is over this one: coming back from it is not a new visit.
+  const cameraOpen = useRef(false);
   // Saves of the date/place run one after the other, so the last text typed is the one stored.
   const saveQueue = useRef(Promise.resolve());
 
@@ -86,20 +88,30 @@ export default function CurrentPurchaseScreen() {
     if (limit.alert && limit.cents > 0 && before < limit.cents && next.cents >= limit.cents) {
       Alert.alert(
         'Limite de gastos atingido',
-        `A compra chegou a ${formatCents(next.cents)}. O limite é de ${formatCents(limit.cents)}.`,
+        `A compra ${next.cents > limit.cents ? 'passou do' : 'chegou ao'} limite de ${formatCents(limit.cents)}.`,
         [
-          { text: 'Aumentar saldo', onPress: () => router.navigate('/limit?from=purchase') },
+          { text: 'Alterar limite', onPress: () => router.navigate('/limit?from=purchase') },
           { text: 'OK', style: 'cancel' },
         ],
       );
     }
   }, [db]);
 
-  // Reload whenever the screen is shown (e.g. after returning from the history).
+  // Reload whenever the screen is shown (e.g. after returning from the history). Each visit, and
+  // each start of the app, moves the purchase in progress to the current date and time.
   useFocusEffect(
     useCallback(() => {
-      refresh(true);
-    }, [refresh]),
+      const newVisit = !cameraOpen.current;
+      cameraOpen.current = false;
+      saveQueue.current = saveQueue.current.then(async () => {
+        if (newVisit) {
+          const current = await getCurrentPurchase(db);
+          // With no purchase yet, the fields show the current time on their own.
+          if (current) await updatePurchase(db, current.id, { purchasedAt: Date.now() });
+        }
+        await refresh(true);
+      });
+    }, [db, refresh]),
   );
 
   const total = totalCents(items);
@@ -298,6 +310,9 @@ export default function CurrentPurchaseScreen() {
 
         <AddItemForm
           focusPrice={focusPrice}
+          onOpenCamera={() => {
+            cameraOpen.current = true;
+          }}
           onAdd={async (item) => {
             await addItem(db, item);
             await refresh();

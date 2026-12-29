@@ -12,7 +12,7 @@ import { colors, radius } from '@/theme';
 
 /**
  * How much a purchase may reach before the purchase screen warns about it. Opened from that
- * warning ("Aumentar saldo") with `from=purchase`, saving goes straight back to the purchase.
+ * warning ("Alterar limite") with `from=purchase`, saving goes straight back to the purchase.
  */
 export default function LimitScreen() {
   const db = useSQLiteContext();

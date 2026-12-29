@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
+import { Drawer } from 'expo-router/drawer';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -8,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/button';
 import { Checkbox } from '@/components/checkbox';
 import { EmptyState } from '@/components/empty-state';
+import { HeaderLink } from '@/components/header-link';
 import { Loader } from '@/components/loader';
 import {
   countFilters,
@@ -154,11 +156,19 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.screen}>
-      {loaded && (
+      <Drawer.Screen
+        options={{
+          headerRight: () => (
+            <View style={styles.headerActions}>
+              <ImportButton onPick={confirmImport} />
+              <HeaderLink label="Nova compra" href="/" />
+            </View>
+          ),
+        }}
+      />
+      {purchases.length > 0 && (
         <View style={styles.filterBar}>
-          {purchases.length > 0 && (
-            <FiltersButton filters={filters} onPress={() => setFiltersOpen(true)} />
-          )}
+          <FiltersButton filters={filters} onPress={() => setFiltersOpen(true)} />
           {countFilters(filters) > 0 && (
             <Pressable
               accessibilityRole="button"
@@ -169,7 +179,6 @@ export default function HistoryScreen() {
               <Text style={styles.clearFilters}>Limpar filtros</Text>
             </Pressable>
           )}
-          <ImportButton onPick={confirmImport} style={styles.importButton} />
         </View>
       )}
       {purchases.length > 0 && (
@@ -312,6 +321,7 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 18, marginRight: 16 },
   filterBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -320,8 +330,6 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   clearFilters: { fontSize: 14, fontWeight: '600', color: colors.primary },
-  // Pushed to the right end of the bar.
-  importButton: { marginLeft: 'auto' },
   listBar: {
     flexDirection: 'row',
     alignItems: 'center',

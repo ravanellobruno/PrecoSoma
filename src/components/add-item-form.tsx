@@ -41,6 +41,8 @@ type Props = {
   scanPurchaseId?: number;
   /** Set by the camera screen to hand over to typing ("Digitar preço"); changes on every use. */
   focusPrice?: string;
+  /** Called right before the camera screen opens. */
+  onOpenCamera?: () => void;
   onAdd: (item: NewItem) => void | Promise<void>;
 };
 
@@ -49,7 +51,7 @@ type Props = {
  * that fills the screen and has no padding: its description suggestions float over that whole
  * view (a parent's padding would push them behind the keyboard).
  */
-export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
+export function AddItemForm({ scanPurchaseId, focusPrice, onOpenCamera, onAdd }: Props) {
   const insets = useSafeAreaInsets();
   const priceInput = useRef<TextInputInstance>(null);
 
@@ -113,13 +115,14 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onAdd }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel="Escanear preço"
                 style={({ pressed }) => [styles.scanButton, pressed && styles.scanButtonPressed]}
-                onPress={() =>
+                onPress={() => {
+                  onOpenCamera?.();
                   router.push({
                     pathname: '/scan',
                     params:
                       scanPurchaseId === undefined ? undefined : { purchaseId: String(scanPurchaseId) },
-                  })
-                }>
+                  });
+                }}>
                 <Image
                   source={require('../../assets/images/scanner.png')}
                   tintColor={colors.primary}
