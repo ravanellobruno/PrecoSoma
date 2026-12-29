@@ -13,7 +13,7 @@ import {
   type PurchasedItem,
   type PurchaseSummary,
 } from '@/db';
-import { formatCents, formatDateTime, placeLabel, pluralize } from '@/lib/format';
+import { categoryLabel, formatCents, formatDateTime, placeLabel, pluralize } from '@/lib/format';
 import { computeStats, formatRatio } from '@/lib/stats';
 import { useResetOnLeave } from '@/lib/reset-on-leave';
 import { useScrollToTopOnFocus } from '@/lib/use-scroll-to-top-on-focus';
@@ -25,6 +25,13 @@ function openPurchase(purchase: PurchaseSummary) {
 
 function openPrices(product: string) {
   router.navigate({ pathname: '/prices', params: { product, from: 'stats' } });
+}
+
+/** Name (left out when it has none), date, place and category, one per line. */
+function purchaseDetails({ name, purchased_at, place, category }: PurchaseSummary): string {
+  return [name, formatDateTime(purchased_at), placeLabel(place), categoryLabel(category)]
+    .filter((line) => line !== null)
+    .join('\n');
 }
 
 export default function StatsScreen() {
@@ -88,24 +95,25 @@ export default function StatsScreen() {
           <StatSection title="Compras">
             <StatRow
               first
-              label="Maior total"
-              title={stats.mostExpensive.name ?? formatDateTime(stats.mostExpensive.purchased_at)}
-              detail={placeLabel(stats.mostExpensive.place)}
+              titleAsHeading
+              title="Maior total"
+              detail={purchaseDetails(stats.mostExpensive)}
               value={formatCents(stats.mostExpensive.total_cents)}
               onPress={() => openPurchase(stats.mostExpensive)}
             />
             <StatRow
-              label="Menor total"
-              title={stats.cheapest.name ?? formatDateTime(stats.cheapest.purchased_at)}
-              detail={placeLabel(stats.cheapest.place)}
+              titleAsHeading
+              title="Menor total"
+              detail={purchaseDetails(stats.cheapest)}
               value={formatCents(stats.cheapest.total_cents)}
               onPress={() => openPurchase(stats.cheapest)}
             />
             <StatRow
-              label="Com mais itens"
-              title={stats.mostItems.name ?? formatDateTime(stats.mostItems.purchased_at)}
-              detail={pluralize(stats.mostItems.item_count, 'item', 'itens')}
+              titleAsHeading
+              title="Com mais itens"
+              detail={purchaseDetails(stats.mostItems)}
               value={formatCents(stats.mostItems.total_cents)}
+              valueDetail={pluralize(stats.mostItems.item_count, 'item', 'itens')}
               onPress={() => openPurchase(stats.mostItems)}
             />
           </StatSection>

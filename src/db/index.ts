@@ -14,6 +14,7 @@ export type Purchase = {
   /** When the purchase happened; editable, and what the history sorts and filters by. */
   purchased_at: number;
   place: string | null;
+  category: string | null;
   /** Optional name given to the purchase, e.g. "Rancho do mês". */
   name: string | null;
   finished_at: number | null;
@@ -23,6 +24,7 @@ export type PurchaseSummary = {
   id: number;
   purchased_at: number;
   place: string | null;
+  category: string | null;
   name: string | null;
   total_cents: number;
   item_count: number;
@@ -33,17 +35,19 @@ export type PurchaseSummary = {
 /** Joins the descriptions of `PurchaseSummary`: a control character no description contains. */
 export const DESCRIPTION_SEPARATOR = '\u001f';
 
-/** A saved name to pick from: a place (Locais screen) or a product (Produtos screen). */
+/** A saved name to pick from: a place, a category or a product, each with its own screen. */
 export type Place = {
   id: number;
   name: string;
 };
 
+export type Category = Place;
+
 export type Product = Place;
 
 export const DATABASE_NAME = 'precosoma.db';
 
-const DATABASE_VERSION = 7;
+const DATABASE_VERSION = 8;
 
 /** Schema versioning via PRAGMA user_version. Add `if (version < N)` blocks for future migrations. */
 export async function migrate(db: SQLiteDatabase) {
@@ -119,6 +123,16 @@ export async function migrate(db: SQLiteDatabase) {
     await db.execAsync('ALTER TABLE items ADD COLUMN by_weight INTEGER NOT NULL DEFAULT 0');
   }
 
+  if (version < 8) {
+    await db.execAsync(`
+      ALTER TABLE purchases ADD COLUMN category TEXT;
+      CREATE TABLE categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE
+      );
+    `);
+  }
+
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
 }
 
@@ -130,10 +144,10 @@ export async function getCurrentPurchaseId(db: SQLiteDatabase): Promise<number |
   return row?.id ?? null;
 }
 
-/** The purchase in progress, with its date and place. */
+/** The purchase in progress, with its date, place and category. */
 export function getCurrentPurchase(db: SQLiteDatabase): Promise<Purchase | null> {
   return db.getFirstAsync<Purchase>(
-    'SELECT id, purchased_at, place, name, finished_at FROM purchases WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1',
+    'SELECT id, purchased_at, place, category, name, finished_at FROM purchases WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1',
   );
 }
 
@@ -156,10 +170,18 @@ export async function ensureCurrentPurchaseId(db: SQLiteDatabase): Promise<numbe
   return id;
 }
 
+/** What can be changed in a purchase, besides its items; what is left out stays as it is. */
+export type PurchaseChanges = {
+  purchasedAt?: number;
+  place?: string | null;
+  category?: string | null;
+  name?: string | null;
+};
+
 export async function updatePurchase(
   db: SQLiteDatabase,
   purchaseId: number,
-  changes: { purchasedAt?: number; place?: string | null; name?: string | null },
+  changes: PurchaseChanges,
 ) {
   if (changes.purchasedAt !== undefined) {
     await db.runAsync(
@@ -171,25 +193,33 @@ export async function updatePurchase(
   if (changes.place !== undefined) {
     await db.runAsync('UPDATE purchases SET place = ? WHERE id = ?', changes.place, purchaseId);
   }
+  if (changes.category !== undefined) {
+    await db.runAsync(
+      'UPDATE purchases SET category = ? WHERE id = ?',
+      changes.category,
+      purchaseId,
+    );
+  }
   if (changes.name !== undefined) {
     await db.runAsync('UPDATE purchases SET name = ? WHERE id = ?', changes.name, purchaseId);
   }
 }
 
 /**
- * Saves the edited state of a finished purchase in one go: its date/place/name (when given) and its
- * items. `items` is the full list wanted: stored items missing from it are deleted, those with an
- * id are updated, and those with a negative id (not stored yet) are inserted. A new place and new
- * item descriptions also join the saved places and products.
+ * Saves the edited state of a finished purchase in one go: its details (when given) and its items.
+ * `items` is the full list wanted: stored items missing from it are deleted, those with an id are
+ * updated, and those with a negative id (not stored yet) are inserted. A new place, category and
+ * item descriptions also join the saved ones.
  */
 export async function savePurchase(
   db: SQLiteDatabase,
   purchaseId: number,
-  changes: { purchasedAt?: number; place?: string | null; name?: string | null; items: Item[] },
+  changes: PurchaseChanges & { items: Item[] },
 ) {
   await db.withTransactionAsync(async () => {
     await updatePurchase(db, purchaseId, changes);
     if (changes.place) await addPlace(db, changes.place);
+    if (changes.category) await addCategory(db, changes.category);
 
     const stored = await db.getAllAsync<{ id: number }>(
       'SELECT id FROM items WHERE purchase_id = ?',
@@ -286,12 +316,17 @@ export async function clearItems(db: SQLiteDatabase, purchaseId: number) {
 
 /**
  * Copies a purchase (items newest first, as listed) to the one in progress, starting one if
- * needed. 'replace' empties it first and takes the name and place; 'append' adds the items to the
- * ones already there and only fills a name or place still empty.
+ * needed. 'replace' empties it first and takes the name, place and category; 'append' adds the items
+ * to the ones already there and only fills those details still empty.
  */
 export async function copyToCurrentPurchase(
   db: SQLiteDatabase,
-  source: { name: string | null; place: string | null; items: Omit<Item, 'id'>[] },
+  source: {
+    name: string | null;
+    place: string | null;
+    category: string | null;
+    items: Omit<Item, 'id'>[];
+  },
   mode: 'replace' | 'append',
 ) {
   await db.withTransactionAsync(async () => {
@@ -299,11 +334,16 @@ export async function copyToCurrentPurchase(
     const purchaseId = current?.id ?? (await insertPurchase(db));
     if (mode === 'replace') {
       await clearItems(db, purchaseId);
-      await updatePurchase(db, purchaseId, { name: source.name, place: source.place });
+      await updatePurchase(db, purchaseId, {
+        name: source.name,
+        place: source.place,
+        category: source.category,
+      });
     } else {
       await updatePurchase(db, purchaseId, {
         name: current?.name ?? source.name,
         place: current?.place ?? source.place,
+        category: current?.category ?? source.category,
       });
     }
     // Inserted from the end, so the copy keeps the original order by id.
@@ -320,26 +360,28 @@ export async function copyToCurrentPurchase(
   });
 }
 
-/** Also adds the purchase's place and item descriptions to the saved places and products. */
+/** Also adds the purchase's place, category and item descriptions to the saved ones. */
 export async function finishPurchase(db: SQLiteDatabase, purchaseId: number) {
   await db.withTransactionAsync(async () => {
     await db.runAsync('UPDATE purchases SET finished_at = ? WHERE id = ?', Date.now(), purchaseId);
     const purchase = await getPurchase(db, purchaseId);
     if (purchase?.place) await addPlace(db, purchase.place);
+    if (purchase?.category) await addCategory(db, purchase.category);
     await addProductsOf(db, purchaseId);
   });
 }
 
 /**
  * Adds a purchase already finished (items in the order they were added), e.g. an imported one; the
- * one in progress is left alone. Its place and item descriptions join the saved ones, as when
- * finishing.
+ * one in progress is left alone. Its place, category and item descriptions join the saved ones, as
+ * when finishing.
  */
 export async function addFinishedPurchase(
   db: SQLiteDatabase,
   purchase: {
     name: string | null;
     place: string | null;
+    category: string | null;
     purchasedAt: number;
     items: NewItemFields[];
   },
@@ -359,6 +401,7 @@ export async function addFinishedPurchase(
     }
     await db.runAsync('UPDATE purchases SET finished_at = ? WHERE id = ?', Date.now(), purchaseId);
     if (purchase.place) await addPlace(db, purchase.place);
+    if (purchase.category) await addCategory(db, purchase.category);
     await addProductsOf(db, purchaseId);
   });
 }
@@ -368,6 +411,7 @@ export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSumma
     SELECT p.id AS id,
            p.purchased_at AS purchased_at,
            p.place AS place,
+           p.category AS category,
            p.name AS name,
            COALESCE(SUM(i.price_cents * i.quantity), 0) AS total_cents,
            COUNT(i.id) AS item_count,
@@ -385,12 +429,15 @@ export type PurchasedItem = {
   purchase_id: number;
   purchased_at: number;
   place: string | null;
+  category: string | null;
   /** Name of the purchase, when it has one. */
   purchase_name: string | null;
   description: string | null;
   /** Price of one unit. */
   price_cents: number;
   quantity: number;
+  /** 1 when bought with no quantity: `price_cents` is what was paid and `quantity` is 1. */
+  by_weight: number;
 };
 
 /** Every item of the finished purchases, oldest first: what the statistics and prices read. */
@@ -399,10 +446,12 @@ export function listPurchasedItems(db: SQLiteDatabase): Promise<PurchasedItem[]>
     SELECT i.purchase_id AS purchase_id,
            p.purchased_at AS purchased_at,
            p.place AS place,
+           p.category AS category,
            p.name AS purchase_name,
            i.description AS description,
            i.price_cents AS price_cents,
-           i.quantity AS quantity
+           i.quantity AS quantity,
+           i.by_weight AS by_weight
     FROM items i
     JOIN purchases p ON p.id = i.purchase_id
     WHERE p.finished_at IS NOT NULL
@@ -412,7 +461,7 @@ export function listPurchasedItems(db: SQLiteDatabase): Promise<PurchasedItem[]>
 
 export function getPurchase(db: SQLiteDatabase, purchaseId: number) {
   return db.getFirstAsync<Purchase>(
-    'SELECT id, purchased_at, place, name, finished_at FROM purchases WHERE id = ?',
+    'SELECT id, purchased_at, place, category, name, finished_at FROM purchases WHERE id = ?',
     purchaseId,
   );
 }
@@ -437,61 +486,103 @@ export function totalCents(items: Item[]): number {
   return items.reduce((sum, i) => sum + i.price_cents * i.quantity, 0);
 }
 
+/**
+ * The two kinds of saved names a purchase refers to: the table with the names and the column of
+ * `purchases` that holds one of them.
+ */
+const PLACE = { table: 'places', column: 'place' } as const;
+const CATEGORY = { table: 'categories', column: 'category' } as const;
+type PurchaseLabel = typeof PLACE | typeof CATEGORY;
+
 /** Saved places, in alphabetical order, to pick from in the place fields. */
-export function listPlaces(db: SQLiteDatabase): Promise<Place[]> {
-  return db.getAllAsync<Place>('SELECT id, name FROM places ORDER BY name COLLATE NOCASE');
-}
-
+export const listPlaces = (db: SQLiteDatabase) => listLabels(db, PLACE);
 /** Saves a place. False when one with the same name (ignoring case) already exists. */
-export async function addPlace(db: SQLiteDatabase, name: string): Promise<boolean> {
-  const res = await db.runAsync('INSERT OR IGNORE INTO places (name) VALUES (?)', name);
-  return res.changes > 0;
-}
-
+export const addPlace = (db: SQLiteDatabase, name: string) => addLabel(db, PLACE, name);
 /**
  * Renames a saved place, and the purchases made there with it. False when another place already
  * has the new name (ignoring case).
  */
-export async function renamePlace(db: SQLiteDatabase, place: Place, name: string): Promise<boolean> {
+export const renamePlace = (db: SQLiteDatabase, place: Place, name: string) =>
+  renameLabel(db, PLACE, place, name);
+/** How many purchases (finished or not) are at any of the places, ignoring case. */
+export const countPurchasesAtPlaces = (db: SQLiteDatabase, places: Place[]) =>
+  countPurchasesWithLabels(db, PLACE, places);
+/** Removes places from the list and from every purchase made there, which is left with no place. */
+export const deletePlaces = (db: SQLiteDatabase, places: Place[]) =>
+  deleteLabels(db, PLACE, places);
+
+// The same as for places, for the categories.
+export const listCategories = (db: SQLiteDatabase) => listLabels(db, CATEGORY);
+export const addCategory = (db: SQLiteDatabase, name: string) => addLabel(db, CATEGORY, name);
+export const renameCategory = (db: SQLiteDatabase, category: Category, name: string) =>
+  renameLabel(db, CATEGORY, category, name);
+export const countPurchasesInCategories = (db: SQLiteDatabase, categories: Category[]) =>
+  countPurchasesWithLabels(db, CATEGORY, categories);
+export const deleteCategories = (db: SQLiteDatabase, categories: Category[]) =>
+  deleteLabels(db, CATEGORY, categories);
+
+function listLabels(db: SQLiteDatabase, { table }: PurchaseLabel): Promise<Place[]> {
+  return db.getAllAsync<Place>(`SELECT id, name FROM ${table} ORDER BY name COLLATE NOCASE`);
+}
+
+async function addLabel(
+  db: SQLiteDatabase,
+  { table }: PurchaseLabel,
+  name: string,
+): Promise<boolean> {
+  const res = await db.runAsync(`INSERT OR IGNORE INTO ${table} (name) VALUES (?)`, name);
+  return res.changes > 0;
+}
+
+async function renameLabel(
+  db: SQLiteDatabase,
+  { table, column }: PurchaseLabel,
+  label: Place,
+  name: string,
+): Promise<boolean> {
   let renamed = false;
   await db.withTransactionAsync(async () => {
-    if (await nameTaken(db, 'places', place.id, name)) return;
-    await db.runAsync('UPDATE places SET name = ? WHERE id = ?', name, place.id);
+    if (await nameTaken(db, table, label.id, name)) return;
+    await db.runAsync(`UPDATE ${table} SET name = ? WHERE id = ?`, name, label.id);
     await db.runAsync(
-      'UPDATE purchases SET place = ? WHERE place = ? COLLATE NOCASE',
+      `UPDATE purchases SET ${column} = ? WHERE ${column} = ? COLLATE NOCASE`,
       name,
-      place.name,
+      label.name,
     );
     renamed = true;
   });
   return renamed;
 }
 
-/** How many purchases (finished or not) are at any of the places, ignoring case. */
-export async function countPurchasesAtPlaces(db: SQLiteDatabase, places: Place[]): Promise<number> {
-  if (places.length === 0) return 0;
-  const marks = places.map(() => '?').join(', ');
+async function countPurchasesWithLabels(
+  db: SQLiteDatabase,
+  { column }: PurchaseLabel,
+  labels: Place[],
+): Promise<number> {
+  if (labels.length === 0) return 0;
+  const marks = labels.map(() => '?').join(', ');
   const row = await db.getFirstAsync<{ count: number }>(
-    `SELECT COUNT(*) AS count FROM purchases WHERE place COLLATE NOCASE IN (${marks})`,
-    places.map((p) => p.name),
+    `SELECT COUNT(*) AS count FROM purchases WHERE ${column} COLLATE NOCASE IN (${marks})`,
+    labels.map((l) => l.name),
   );
   return row?.count ?? 0;
 }
 
-/**
- * Removes places from the list and from every purchase made there, which is left with no place.
- */
-export async function deletePlaces(db: SQLiteDatabase, places: Place[]) {
-  if (places.length === 0) return;
-  const marks = places.map(() => '?').join(', ');
+async function deleteLabels(
+  db: SQLiteDatabase,
+  { table, column }: PurchaseLabel,
+  labels: Place[],
+) {
+  if (labels.length === 0) return;
+  const marks = labels.map(() => '?').join(', ');
   await db.withTransactionAsync(async () => {
     await db.runAsync(
-      `UPDATE purchases SET place = NULL WHERE place COLLATE NOCASE IN (${marks})`,
-      places.map((p) => p.name),
+      `UPDATE purchases SET ${column} = NULL WHERE ${column} COLLATE NOCASE IN (${marks})`,
+      labels.map((l) => l.name),
     );
     await db.runAsync(
-      `DELETE FROM places WHERE id IN (${marks})`,
-      places.map((p) => p.id),
+      `DELETE FROM ${table} WHERE id IN (${marks})`,
+      labels.map((l) => l.id),
     );
   });
 }
@@ -542,7 +633,7 @@ export async function renameProduct(
 /** Whether a row other than `id` of the table already has the name, ignoring case. */
 async function nameTaken(
   db: SQLiteDatabase,
-  table: 'places' | 'products',
+  table: PurchaseLabel['table'] | 'products',
   id: number,
   name: string,
 ): Promise<boolean> {

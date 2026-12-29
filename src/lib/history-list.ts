@@ -38,6 +38,7 @@ export type HistoryView = {
   from: number | null;
   to: number | null;
   place: string;
+  category: string;
   /** Keeps the purchases whose name contains it. */
   name: string;
   /** Keeps the purchases with an item whose description contains it. */
@@ -64,6 +65,7 @@ export function viewPurchases(purchases: PurchaseSummary[], view: HistoryView): 
   const start = view.from === null ? null : startOfDay(view.from);
   const end = view.to === null ? null : startOfDay(view.to, 1) - 1;
   const place = normalize(view.place.trim());
+  const category = normalize(view.category.trim());
   const name = normalize(view.name.trim());
   const product = normalize(view.product.trim());
 
@@ -72,6 +74,7 @@ export function viewPurchases(purchases: PurchaseSummary[], view: HistoryView): 
       (start === null || p.purchased_at >= start) &&
       (end === null || p.purchased_at <= end) &&
       (place === '' || normalize(p.place ?? '').includes(place)) &&
+      (category === '' || normalize(p.category ?? '').includes(category)) &&
       (name === '' || normalize(p.name ?? '').includes(name)) &&
       (product === '' ||
         (p.descriptions ?? '')

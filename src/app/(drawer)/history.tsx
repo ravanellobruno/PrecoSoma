@@ -27,7 +27,7 @@ import {
   listFinishedPurchases,
   type PurchaseSummary,
 } from '@/db';
-import { formatCents, formatDateTime, placeLabel, pluralize } from '@/lib/format';
+import { categoryLabel, formatCents, formatDateTime, placeLabel, pluralize } from '@/lib/format';
 import {
   paginate,
   SORT_OPTIONS,
@@ -274,6 +274,9 @@ export default function HistoryScreen() {
                   <Text style={[styles.place, !item.place && styles.noPlace]} numberOfLines={1}>
                     {placeLabel(item.place)}
                   </Text>
+                  <Text style={[styles.place, !item.category && styles.noPlace]} numberOfLines={1}>
+                    {categoryLabel(item.category)}
+                  </Text>
                   <Text style={styles.meta}>{pluralize(item.item_count, 'item', 'itens')}</Text>
                 </View>
                 <Text style={styles.total}>{formatCents(item.total_cents)}</Text>
@@ -396,6 +399,7 @@ const styles = StyleSheet.create({
   cardInfo: { flex: 1, gap: 1 },
   name: { fontSize: 14, fontWeight: '500', color: colors.text },
   date: { fontSize: 15, fontWeight: '600', color: colors.text },
+  // The place and the category.
   place: { fontSize: 14, fontWeight: '500', color: colors.text },
   noPlace: { fontWeight: '400', color: colors.textSecondary },
   meta: { fontSize: 14, color: colors.textSecondary },

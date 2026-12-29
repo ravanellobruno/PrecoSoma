@@ -23,8 +23,6 @@ type Props = {
   /** Timestamp (ms), or null for no date yet. */
   value: number | null;
   onChange: (ms: number) => void;
-  /** Chooses a day or a time of day. The other part of `value` is kept. */
-  mode?: 'date' | 'time';
   accessibilityLabel: string;
   placeholder?: string;
   /** Shows a button that empties the field. */
@@ -34,11 +32,10 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-/** Compact field that opens the platform date (or time) picker on tap. */
+/** Compact field that opens the platform date picker on tap. */
 export function DateField({
   value,
   onChange,
-  mode = 'date',
   accessibilityLabel,
   placeholder,
   onClear,
@@ -47,8 +44,7 @@ export function DateField({
   style,
 }: Props) {
   const [open, setOpen] = useState(false);
-  const format = mode === 'date' ? formatDate : formatTime;
-  const text = value === null ? null : format(value);
+  const text = value === null ? null : formatDate(value);
 
   function pick(date: Date) {
     setOpen(false);
@@ -79,11 +75,7 @@ export function DateField({
           </Pressable>
         ) : (
           <SymbolView
-            name={
-              mode === 'date'
-                ? { ios: 'calendar', android: 'calendar_today', web: 'calendar_today' }
-                : { ios: 'clock', android: 'schedule', web: 'schedule' }
-            }
+            name={{ ios: 'calendar', android: 'calendar_today', web: 'calendar_today' }}
             tintColor={colors.textSecondary}
             size={16}
           />
@@ -94,11 +86,77 @@ export function DateField({
         <Picker
           title={accessibilityLabel}
           value={value}
-          mode={mode}
+          mode="date"
           minimumDate={minimumDate}
           maximumDate={maximumDate}
           onPick={pick}
           onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+type DateTimeProps = {
+  /** Timestamp (ms). */
+  value: number;
+  onChange: (ms: number) => void;
+  dateLabel: string;
+  timeLabel: string;
+  style?: StyleProp<ViewStyle>;
+};
+
+/** A date and a time sharing one field: a tap on either opens its own picker. */
+export function DateTimeField({ value, onChange, dateLabel, timeLabel, style }: DateTimeProps) {
+  const [open, setOpen] = useState<'date' | 'time' | null>(null);
+
+  // The date picker only changes the day and the time picker only the hour and minute.
+  function pick(picked: Date) {
+    const day = open === 'date' ? picked : new Date(value);
+    const time = open === 'time' ? picked : new Date(value);
+    setOpen(null);
+    onChange(
+      new Date(
+        day.getFullYear(),
+        day.getMonth(),
+        day.getDate(),
+        time.getHours(),
+        time.getMinutes(),
+      ).getTime(),
+    );
+  }
+
+  return (
+    <>
+      <View style={[styles.field, styles.dateTime, style]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${dateLabel}: ${formatDate(value)}`}
+          style={({ pressed }) => [styles.datePart, pressed && styles.pressed]}
+          onPress={() => setOpen('date')}>
+          <Text style={styles.partText} numberOfLines={1} adjustsFontSizeToFit>
+            {formatDate(value)}
+          </Text>
+        </Pressable>
+        <View style={styles.partSeparator} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${timeLabel}: ${formatTime(value)}`}
+          style={({ pressed }) => [styles.timePart, pressed && styles.pressed]}
+          onPress={() => setOpen('time')}>
+          <Text style={styles.partText} numberOfLines={1} adjustsFontSizeToFit>
+            {formatTime(value)}
+          </Text>
+        </Pressable>
+      </View>
+
+      {open && (
+        <Picker
+          title={open === 'date' ? dateLabel : timeLabel}
+          value={value}
+          mode={open}
+          onPick={pick}
+          onClose={() => setOpen(null)}
         />
       )}
     </>
@@ -191,6 +249,12 @@ const styles = StyleSheet.create({
   },
   value: { flex: 1, fontSize: 15, color: colors.text, fontVariant: ['tabular-nums'] },
   placeholder: { color: colors.textSecondary },
+  // The parts fill the field, so all of it can be tapped.
+  dateTime: { gap: 0, paddingHorizontal: 0 },
+  datePart: { flex: 5, height: '100%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  timePart: { flex: 3, height: '100%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  partSeparator: { width: 1, height: 20, backgroundColor: colors.border },
+  partText: { fontSize: 15, color: colors.text, fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.7 },
   // The Android dialog opens in its own window; its host only needs to be mounted.
   dialogHost: { position: 'absolute', width: 0, height: 0 },

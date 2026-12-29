@@ -15,7 +15,7 @@ import { EmptyState } from '@/components/empty-state';
 import { Loader } from '@/components/loader';
 import { StatSection, StatTile, StatTiles } from '@/components/stat-blocks';
 import { listPurchasedItems, type PurchasedItem } from '@/db';
-import { formatCents, formatDate, placeLabel } from '@/lib/format';
+import { categoryLabel, formatCents, formatDate, placeLabel } from '@/lib/format';
 import { formatRatio, priceHistory, type PricePoint } from '@/lib/stats';
 import { useResetOnLeave } from '@/lib/reset-on-leave';
 import { useScrollToTopOnFocus } from '@/lib/use-scroll-to-top-on-focus';
@@ -142,13 +142,13 @@ export default function PricesScreen() {
                   detail={`em ${formatDate(last.purchased_at)}`}
                 />
                 <VariationCard ratio={change} diffCents={last.price_cents - first.price_cents} />
-                <StatTile label="Menor preço" value={formatCents(min)} />
-                <StatTile label="Maior preço" value={formatCents(max)} />
+                <StatTile narrow label="Menor preço" value={formatCents(min)} />
+                <StatTile narrow label="Maior preço" value={formatCents(max)} />
                 <StatTile
+                  narrow
                   label="Preço médio"
                   value={formatCents(Math.round(prices.reduce((a, b) => a + b, 0) / prices.length))}
                 />
-                <StatTile label="Compras" value={String(history.length)} />
               </StatTiles>
 
               <StatSection title="Preço ao longo do tempo">
@@ -231,9 +231,15 @@ function PriceRow({ point }: { point: PricePoint }) {
         <Text style={styles.rowDate}>{formatDate(point.purchased_at)}</Text>
         <Text style={styles.rowPlace} numberOfLines={1}>
           {placeLabel(point.place)}
-          {point.quantity > 1 ? ` · ${point.quantity} un.` : ''}
+        </Text>
+        <Text style={styles.rowPlace} numberOfLines={1}>
+          {categoryLabel(point.category)}
         </Text>
       </View>
+      {/* Left blank when bought with no quantity. */}
+      <Text style={styles.rowUnits} numberOfLines={1}>
+        {point.by_weight ? '' : `${point.quantity} un.`}
+      </Text>
       <View style={styles.rowPrices}>
         <Text style={styles.rowPrice}>{formatCents(point.price_cents)}</Text>
         {diff !== null && (
@@ -276,11 +282,20 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.divider,
   },
   pressed: { opacity: 0.7, borderRadius: radius.md },
-  rowText: { flex: 1, gap: 2 },
+  // Four columns: the purchase takes two, then the units and the price. The widths do not depend
+  // on the text, so the units line up from row to row.
+  rowText: { flex: 1.8, gap: 2 },
   rowName: { fontSize: 14, color: colors.textSecondary },
   rowDate: { fontSize: 15, fontWeight: '600', color: colors.text },
   rowPlace: { fontSize: 14, color: colors.textSecondary },
-  rowPrices: { alignItems: 'flex-end', gap: 2 },
+  rowUnits: {
+    flex: 0.8,
+    textAlign: 'center',
+    fontSize: 14,
+    color: colors.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  rowPrices: { flex: 1.3, alignItems: 'flex-end', gap: 2 },
   rowPrice: { fontSize: 17, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
   diff: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
   up: { color: colors.danger },

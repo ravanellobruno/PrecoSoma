@@ -36,3 +36,8 @@ export function pluralize(n: number, singular: string, plural: string): string {
 export function placeLabel(place: string | null): string {
   return place ?? 'Sem local';
 }
+
+/** The category of a purchase, for the lists that show it. */
+export function categoryLabel(category: string | null): string {
+  return category ?? 'Sem categoria';
+}

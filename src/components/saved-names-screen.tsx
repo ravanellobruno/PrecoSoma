@@ -97,7 +97,7 @@ type Props = {
 };
 
 /**
- * Lists saved names (places, products) to add, rename and delete: one by its trash button, or
+ * Lists saved names (places, categories, products) to add, rename and delete: one by its trash button, or
  * several as in the history (check them, then delete them all at once).
  */
 export function SavedNamesScreen({
@@ -290,7 +290,7 @@ export function SavedNamesScreen({
         {pageItems.length > 0 && (
           <View style={styles.selectAll}>
             <Checkbox
-              label={`Selecionar todos os ${texts.plural}`}
+              label={`Selecionar tudo: ${texts.plural}`}
               size="small"
               checked={allSelected ? true : selected.length > 0 ? 'mixed' : false}
               onPress={toggleAll}

@@ -21,7 +21,7 @@ import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
 import { Loader } from '@/components/loader';
 import { ItemRow } from '@/components/item-row';
-import { PurchaseDateFields, PurchaseNamePlaceFields } from '@/components/purchase-fields';
+import { PurchaseFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
 import {
   copyToCurrentPurchase,
@@ -33,6 +33,7 @@ import {
   totalCents,
   type Item,
   type Purchase,
+  type PurchaseChanges,
 } from '@/db';
 import {
   copyPurchaseText,
@@ -76,11 +77,7 @@ export default function PurchaseDetailScreen() {
   const [items, setItems] = useState<Item[]>([]);
   // False until the list has loaded for the first time: until then only the loader shows.
   const [ready, setReady] = useState(false);
-  const [draft, setDraft] = useState<{
-    purchasedAt?: number;
-    place?: string | null;
-    name?: string | null;
-  }>({});
+  const [draft, setDraft] = useState<PurchaseChanges>({});
   const [editing, setEditing] = useState<Item | null>(null);
   const [sharing, setSharing] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -129,6 +126,7 @@ export default function PurchaseDetailScreen() {
     purchase !== null &&
     ((draft.purchasedAt !== undefined && draft.purchasedAt !== purchase.purchased_at) ||
       (draft.place !== undefined && draft.place !== purchase.place) ||
+      (draft.category !== undefined && draft.category !== purchase.category) ||
       (draft.name !== undefined && draft.name !== purchase.name) ||
       !sameItems(items, savedItems));
 
@@ -201,6 +199,7 @@ export default function PurchaseDetailScreen() {
     const source = {
       name: draft.name !== undefined ? draft.name : (purchase?.name ?? null),
       place: draft.place !== undefined ? draft.place : (purchase?.place ?? null),
+      category: draft.category !== undefined ? draft.category : (purchase?.category ?? null),
       items,
     };
     const current = await getCurrentPurchase(db);
@@ -213,9 +212,12 @@ export default function PurchaseDetailScreen() {
 
     if (currentCount === 0) {
       // E.g. "2 itens, o nome e o local vão…", leaving out what the purchase does not have.
-      const parts = [copied, source.name && 'o nome', source.place && 'o local'].filter(
-        (part) => typeof part === 'string',
-      );
+      const parts = [
+        copied,
+        source.name && 'o nome',
+        source.place && 'o local',
+        source.category && 'a categoria',
+      ].filter((part) => typeof part === 'string');
       const what = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}` : copied;
       const verb = parts.length === 1 && items.length === 1 ? 'vai' : 'vão';
       Alert.alert('Duplicar compra?', `${what} ${verb} para a Nova compra.`, [
@@ -241,6 +243,7 @@ export default function PurchaseDetailScreen() {
     return {
       name: draft.name !== undefined ? draft.name : purchase.name,
       place: draft.place !== undefined ? draft.place : purchase.place,
+      category: draft.category !== undefined ? draft.category : purchase.category,
       purchasedAt: draft.purchasedAt ?? purchase.purchased_at,
       items,
     };
@@ -343,18 +346,13 @@ export default function PurchaseDetailScreen() {
             }
           />
 
-          <PurchaseNamePlaceFields
-            key={`name-place-${purchase?.id ?? 'loading'}`}
+          <PurchaseFields
+            key={purchase?.id ?? 'loading'}
             name={draft.name !== undefined ? draft.name : (purchase?.name ?? null)}
             place={draft.place !== undefined ? draft.place : (purchase?.place ?? null)}
-            onChangeName={(name) => setDraft((d) => ({ ...d, name }))}
-            onChangePlace={(place) => setDraft((d) => ({ ...d, place }))}
-          />
-
-          <PurchaseDateFields
-            key={`date-${purchase?.id ?? 'loading'}`}
+            category={draft.category !== undefined ? draft.category : (purchase?.category ?? null)}
             purchasedAt={draft.purchasedAt ?? purchase?.purchased_at ?? null}
-            onChangeDate={(purchasedAt) => setDraft((d) => ({ ...d, purchasedAt }))}
+            onChange={(changes) => setDraft((d) => ({ ...d, ...changes }))}
           />
         </DismissKeyboard>
 

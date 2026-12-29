@@ -9,6 +9,7 @@ import { readXlsx, type CellValue } from '@/lib/xlsx';
 export type PurchaseImport = {
   name: string | null;
   place: string | null;
+  category: string | null;
   purchasedAt: number;
   /** In the order they were added, as in the file. */
   items: NewItemFields[];
@@ -26,6 +27,7 @@ export function describeImport(purchase: PurchaseImport): string {
   return [
     purchase.name,
     purchase.place,
+    purchase.category,
     formatDateTime(purchase.purchasedAt),
     describeImportItems(purchase),
   ]
@@ -168,7 +170,14 @@ function parseSheets(sheets: CellValue[][][]): PurchaseImport {
             { description, priceCents: Math.round(cents * count), quantity: 1, byWeight: true },
       );
     }
-    return { name: textAt(detail('Compra'), 1), place: textAt(detail('Local'), 1), purchasedAt, items };
+    return {
+      name: textAt(detail('Compra'), 1),
+      place: textAt(detail('Local'), 1),
+      // Missing in files exported before there were categories.
+      category: textAt(detail('Categoria'), 1),
+      purchasedAt,
+      items,
+    };
   }
   throw new ImportError(NOT_A_PURCHASE);
 }
@@ -275,12 +284,13 @@ function parsePdf(pages: PdfText[][]): PurchaseImport {
   const sum = rows.reduce((cents, row) => cents + row.priceCents * (row.quantity ?? 1), 0);
   if (total !== sum || count !== rows.length) throw new ImportError(NOT_A_PURCHASE);
 
-  // The name is the title, in larger letters; below it come the place, if any, and the date.
+  // The name is the title, in larger letters; below it come the place, if any, the date and
+  // the category, if any.
   const titleSize = Math.max(...heading.map((line) => line.size));
   const isTitle = (line: Line) => line.size > titleSize * 0.8;
   const textOf = (lines: Line[]) => joinLines(lines.map((line) => joinTexts(line.texts)));
   const name = textOf(heading.filter(isTitle));
-  const details = /^(?:(.*) [·∙•] )?(\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2})$/.exec(
+  const details = /^(?:(.*) [·∙•] )?(\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2})(?: [·∙•] Categoria: (.+))?$/.exec(
     textOf(heading.filter((line) => !isTitle(line))) ?? '',
   );
   const purchasedAt = details && parseDateTime(details[2]);
@@ -290,6 +300,7 @@ function parsePdf(pages: PdfText[][]): PurchaseImport {
     // What is printed when the purchase has no name, and the item no description.
     name: name === 'Compra' ? null : name,
     place: details[1] ?? null,
+    category: details[3] ?? null,
     purchasedAt,
     items: rows.map(({ description, quantity, priceCents }) => {
       const text = joinLines(description);

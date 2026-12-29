@@ -15,6 +15,7 @@ import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { DateField } from '@/components/date-field';
 import {
   AutocompleteInput,
+  CATEGORIES,
   PLACES,
   PRODUCTS,
   Suggestions,
@@ -31,19 +32,28 @@ export type Filters = {
   from: number | null;
   to: number | null;
   place: string;
+  category: string;
   /** Text of the purchase's name. */
   name: string;
   /** Text of a product: keeps the purchases with an item described with it. */
   product: string;
 };
 
-export const NO_FILTERS: Filters = { from: null, to: null, place: '', name: '', product: '' };
+export const NO_FILTERS: Filters = {
+  from: null,
+  to: null,
+  place: '',
+  category: '',
+  name: '',
+  product: '',
+};
 
 /** How many of the filters are in use: the period counts as one. */
-export function countFilters({ from, to, place, name, product }: Filters): number {
+export function countFilters({ from, to, place, category, name, product }: Filters): number {
   return (
     (from !== null || to !== null ? 1 : 0) +
     (place.trim() !== '' ? 1 : 0) +
+    (category.trim() !== '' ? 1 : 0) +
     (name.trim() !== '' ? 1 : 0) +
     (product.trim() !== '' ? 1 : 0)
   );
@@ -93,6 +103,8 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
   const set = (changes: Partial<Filters>) => onChange({ ...filters, ...changes });
   const changePlace = (place: string) => set({ place });
   const autocomplete = useAutocomplete(filters.place, changePlace, PLACES);
+  const changeCategory = (category: string) => set({ category });
+  const categoryAutocomplete = useAutocomplete(filters.category, changeCategory, CATEGORIES);
   const changeProduct = (product: string) => set({ product });
   const productAutocomplete = useAutocomplete(filters.product, changeProduct, PRODUCTS);
 
@@ -131,20 +143,49 @@ export function HistoryFiltersModal({ filters, onChange, resultCount, onClose }:
                 />
               </View>
 
-              <Text style={styles.fieldLabel}>Local</Text>
-              <AutocompleteInput
-                accessibilityLabel="Filtrar por local da compra"
-                style={styles.placeBox}
-                inputStyle={styles.placeInput}
-                value={filters.place}
-                onChangeText={changePlace}
-                {...autocomplete.inputProps}
-                open={autocomplete.suggestions.length > 0}
-                listProps={autocomplete.listProps}
-                onClear={() => changePlace('')}
-                placeholder="Nome do local"
+              {/* Side by side, so the sheet stays short enough to fit above the keyboard. */}
+              <View style={styles.row}>
+                <View style={styles.column}>
+                  <Text style={styles.fieldLabel}>Local</Text>
+                  <AutocompleteInput
+                    accessibilityLabel="Filtrar por local da compra"
+                    style={styles.placeBox}
+                    inputStyle={styles.placeInput}
+                    value={filters.place}
+                    onChangeText={changePlace}
+                    {...autocomplete.inputProps}
+                    open={autocomplete.suggestions.length > 0}
+                    listProps={autocomplete.listProps}
+                    onClear={() => changePlace('')}
+                    placeholder="Local"
+                  />
+                </View>
+                <View style={styles.column}>
+                  <Text style={styles.fieldLabel}>Categoria</Text>
+                  <AutocompleteInput
+                    accessibilityLabel="Filtrar por categoria da compra"
+                    style={styles.placeBox}
+                    inputStyle={styles.placeInput}
+                    value={filters.category}
+                    onChangeText={changeCategory}
+                    {...categoryAutocomplete.inputProps}
+                    open={categoryAutocomplete.suggestions.length > 0}
+                    listProps={categoryAutocomplete.listProps}
+                    onClear={() => changeCategory('')}
+                    placeholder="Categoria"
+                  />
+                </View>
+              </View>
+              <Suggestions
+                suggestions={autocomplete.suggestions}
+                loading={autocomplete.loading}
+                onChoose={autocomplete.choose}
               />
-              <Suggestions suggestions={autocomplete.suggestions} loading={autocomplete.loading} onChoose={autocomplete.choose} />
+              <Suggestions
+                suggestions={categoryAutocomplete.suggestions}
+                loading={categoryAutocomplete.loading}
+                onChoose={categoryAutocomplete.choose}
+              />
 
               <Text style={styles.fieldLabel}>Produto</Text>
               <AutocompleteInput
@@ -246,6 +287,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '700', color: colors.text },
   fieldLabel: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
   row: { flexDirection: 'row', gap: 10 },
+  column: { flex: 1, gap: 10 },
   rangeField: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   rangeLabel: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
   rangeInput: { flex: 1, paddingHorizontal: 10 },

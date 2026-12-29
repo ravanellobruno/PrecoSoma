@@ -19,13 +19,13 @@ import Animated from 'react-native-reanimated';
 
 import { Loader } from '@/components/loader';
 import { fadeIn, motionFill } from '@/components/motion';
-import { listPlaces, listProducts } from '@/db';
+import { listCategories, listPlaces, listProducts } from '@/db';
 import { normalize } from '@/lib/history-list';
 import { colors, radius } from '@/theme';
 
 const MAX_SUGGESTIONS = 5;
 
-/** A saved name to suggest: a place or a product. */
+/** A saved name to suggest: a place, a category or a product. */
 export type Option = { id: number; name: string };
 
 /** Where a field's names come from, and how its full list (opened by the arrow) is titled. */
@@ -39,6 +39,12 @@ export const PLACES: SavedList = {
   load: listPlaces,
   title: 'Locais salvos',
   emptyText: 'Nenhum local salvo. Cadastre os locais em Menu › Locais.',
+};
+
+export const CATEGORIES: SavedList = {
+  load: listCategories,
+  title: 'Categorias salvas',
+  emptyText: 'Nenhuma categoria salva. Cadastre as categorias em Menu › Categorias.',
 };
 
 export const PRODUCTS: SavedList = {

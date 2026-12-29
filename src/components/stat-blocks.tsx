@@ -23,14 +23,17 @@ export function StatTile({
   value,
   tone,
   detail,
+  narrow,
 }: {
   label: string;
   value: string;
   tone?: 'up' | 'down';
   detail?: string;
+  /** Fits three in a row instead of two. */
+  narrow?: boolean;
 }) {
   return (
-    <View style={styles.tile}>
+    <View style={[styles.tile, narrow && styles.tileNarrow]}>
       <Text style={styles.tileLabel} numberOfLines={1}>
         {label}
       </Text>
@@ -50,10 +53,13 @@ export function StatTiles({ children }: { children: ReactNode }) {
 }
 
 type RowProps = {
-  label: string;
-  /** Main text, e.g. a place or a date. */
+  /** Small text above the title. */
+  label?: string;
+  /** Main text, e.g. a product or what the statistic is. */
   title: string;
-  /** Under the title, e.g. "12 compras". */
+  /** Shows the title in green and a little smaller: for one that names the statistic. */
+  titleAsHeading?: boolean;
+  /** Under the title, e.g. "12 compras"; may have several lines. */
   detail?: string;
   /** On the right, highlighted, e.g. a total. */
   value?: string;
@@ -70,6 +76,7 @@ type RowProps = {
 export function StatRow({
   label,
   title,
+  titleAsHeading,
   detail,
   value,
   valueTone,
@@ -81,8 +88,8 @@ export function StatRow({
   const content = (
     <>
       <View style={styles.rowText}>
-        <Text style={styles.rowLabel}>{label}</Text>
-        <Text style={styles.rowTitle} numberOfLines={2}>
+        {label && <Text style={styles.rowLabel}>{label}</Text>}
+        <Text style={[styles.rowTitle, titleAsHeading && styles.rowHeading]} numberOfLines={2}>
           {title}
         </Text>
         {detail && <Text style={styles.rowDetail}>{detail}</Text>}
@@ -141,6 +148,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     backgroundColor: colors.primarySoft,
   },
+  tileNarrow: { flexBasis: '28%', paddingHorizontal: 10 },
   tileLabel: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
   tileDetail: { fontSize: 13, color: colors.textSecondary },
   tileValue: {
@@ -155,6 +163,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 1 },
   rowLabel: { fontSize: 13, color: colors.textSecondary },
   rowTitle: { fontSize: 16, fontWeight: '600', color: colors.text },
+  rowHeading: { fontSize: 15, color: colors.primary },
   rowDetail: { fontSize: 13, color: colors.textSecondary },
   rowValues: { alignItems: 'flex-end', gap: 1 },
   rowValueDetail: {

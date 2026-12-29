@@ -13,6 +13,7 @@ export type ExportFormat = 'pdf' | 'xlsx';
 export type PurchaseExport = {
   name: string | null;
   place: string | null;
+  category: string | null;
   purchasedAt: number;
   /** In the order shown on screen (newest first); exported in the order they were added. */
   items: Item[];
@@ -26,11 +27,11 @@ function baseFileName(purchasedAt: number): string {
   return `compra-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
 }
 
-/** Rows above the table: "Compra", "Local", "Data" and a blank one. */
-const TABLE_START_ROW = 5;
+/** Row of the table's titles: above it are "Compra", "Local", "Categoria", "Data" and a blank one. */
+const TABLE_START_ROW = 6;
 
 /**
- * One sheet: the name, place and date, then a table of the items with real numbers (prices shown
+ * One sheet: the name, place, category and date, then a table of the items with real numbers (prices shown
  * as R$), so the spreadsheet can sum and sort them; the total is a formula over the subtotals.
  */
 export function purchaseXlsx(purchase: PurchaseExport): Uint8Array {
@@ -42,6 +43,7 @@ export function purchaseXlsx(purchase: PurchaseExport): Uint8Array {
   const rows: Cell[][] = [
     [{ text: 'Compra', bold: true }, { text: purchase.name ?? '' }],
     [{ text: 'Local', bold: true }, { text: purchase.place ?? '' }],
+    [{ text: 'Categoria', bold: true }, { text: purchase.category ?? '' }],
     [{ text: 'Data', bold: true }, { text: formatDateTime(purchase.purchasedAt) }],
     [],
     ['Descrição', 'Quantidade', 'Preço unitário', 'Subtotal'].map((text) => ({ text, bold: true })),
@@ -86,6 +88,7 @@ export function purchaseText(purchase: PurchaseExport): string {
   return [
     `*${purchase.name ?? 'Compra'}*`,
     ...(purchase.place ? [purchase.place] : []),
+    ...(purchase.category ? [purchase.category] : []),
     formatDateTime(purchase.purchasedAt),
     '',
     ...items,
@@ -107,7 +110,12 @@ function escapeHtml(value: string): string {
 }
 
 export function purchaseHtml(purchase: PurchaseExport): string {
-  const details = [purchase.place, formatDateTime(purchase.purchasedAt)]
+  // The category goes last and labelled, so an import can tell it from the place.
+  const details = [
+    purchase.place,
+    formatDateTime(purchase.purchasedAt),
+    purchase.category && `Categoria: ${purchase.category}`,
+  ]
     .filter((part): part is string => !!part)
     .map(escapeHtml)
     .join(' · ');

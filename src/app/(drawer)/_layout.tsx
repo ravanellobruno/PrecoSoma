@@ -18,9 +18,14 @@ const LINKS = [
   { name: 'history', label: 'Histórico' },
   { name: 'stats', label: 'Estatísticas' },
   { name: 'prices', label: 'Variação de preço' },
-  { name: 'places', label: 'Locais' },
-  { name: 'products', label: 'Produtos' },
   { name: 'limit', label: 'Limite de gastos' },
+] as const;
+
+/** At the end of the menu, under "Cadastro". */
+const REGISTER_LINKS = [
+  { name: 'places', label: 'Locais' },
+  { name: 'categories', label: 'Categorias' },
+  { name: 'products', label: 'Produtos' },
 ] as const;
 
 // The default header is 56–64pt tall; this keeps the title compact so content starts sooner.
@@ -48,7 +53,7 @@ export default function DrawerLayout() {
       screenListeners={({ route }) => ({ focus: () => handleDrawerFocus(route.name) })}
       drawerContent={(props) => <DrawerMenu {...props} />}
       screenOptions={({ navigation }) => ({
-        // Every screen links to a new purchase; the new purchase itself sets its own actions.
+        // Screens link to a new purchase, unless they set their own actions or none.
         headerRight: () => <HeaderLink label="Nova compra" href="/" style={styles.headerLink} />,
         headerLeft: () => (
           <HeaderIconButton
@@ -73,11 +78,15 @@ export default function DrawerLayout() {
       })}>
       <Drawer.Screen name="index" options={{ title: 'Nova compra' }} />
       <Drawer.Screen name="history" options={{ title: 'Histórico' }} />
-      <Drawer.Screen name="stats" options={{ title: 'Estatísticas' }} />
+      <Drawer.Screen
+        name="stats"
+        options={{ title: 'Estatísticas', headerRight: () => null }}
+      />
       <Drawer.Screen
         name="prices"
         options={({ route }) => ({
           title: 'Variação de preço',
+          headerRight: () => null,
           // Opened from a product in the statistics, it goes back there instead of to the menu.
           // Opening it from the menu clears the params, which brings the menu button back.
           ...((route.params as { from?: string } | undefined)?.from === 'stats' && {
@@ -93,6 +102,7 @@ export default function DrawerLayout() {
         })}
       />
       <Drawer.Screen name="places" options={{ title: 'Locais de compra' }} />
+      <Drawer.Screen name="categories" options={{ title: 'Categorias' }} />
       <Drawer.Screen name="products" options={{ title: 'Produtos' }} />
       <Drawer.Screen name="limit" options={{ title: 'Limite de gastos' }} />
     </Drawer>
@@ -127,30 +137,36 @@ function DrawerMenu({ state, navigation }: DrawerContentComponentProps) {
   const insets = useSafeAreaInsets();
   const current = state.routes[state.index]?.name;
 
+  function renderLink(link: { name: string; label: string }) {
+    const active = link.name === current;
+    return (
+      <Pressable
+        key={link.name}
+        accessibilityRole="link"
+        accessibilityState={{ selected: active }}
+        style={({ pressed }) => [
+          styles.link,
+          active && styles.linkActive,
+          pressed && styles.pressed,
+        ]}
+        onPress={() => {
+          navigation.closeDrawer();
+          if (!active) navigation.navigate(link.name);
+        }}>
+        <Text style={[styles.linkText, active && styles.linkTextActive]}>{link.label}</Text>
+      </Pressable>
+    );
+  }
+
   return (
     <View style={[styles.menu, { paddingTop: insets.top + 20 }]}>
       <Text style={styles.title}>PreçoSoma</Text>
       <View style={styles.links}>
-        {LINKS.map((link) => {
-          const active = link.name === current;
-          return (
-            <Pressable
-              key={link.name}
-              accessibilityRole="link"
-              accessibilityState={{ selected: active }}
-              style={({ pressed }) => [
-                styles.link,
-                active && styles.linkActive,
-                pressed && styles.pressed,
-              ]}
-              onPress={() => {
-                navigation.closeDrawer();
-                if (!active) navigation.navigate(link.name);
-              }}>
-              <Text style={[styles.linkText, active && styles.linkTextActive]}>{link.label}</Text>
-            </Pressable>
-          );
-        })}
+        {LINKS.map(renderLink)}
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Cadastro
+        </Text>
+        {REGISTER_LINKS.map(renderLink)}
       </View>
     </View>
   );
@@ -174,6 +190,18 @@ const styles = StyleSheet.create({
   },
   // The space between the title and the links.
   links: { marginTop: 28, gap: 4 },
+  // The line above it runs from the links' text to the same distance from the other edge.
+  sectionTitle: {
+    marginHorizontal: 12,
+    marginTop: 12,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingBottom: 4,
+    fontSize: 14,
+    fontWeight: '900',
+    color: colors.text,
+  },
   link: { paddingHorizontal: 12, paddingVertical: 12, borderRadius: radius.md },
   linkActive: { backgroundColor: colors.primarySoft },
   pressed: { opacity: 0.7 },

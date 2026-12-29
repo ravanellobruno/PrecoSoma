@@ -15,7 +15,7 @@ import { HeaderLink } from '@/components/header-link';
 import { alertImportFailed, ImportButton } from '@/components/import-button';
 import { Loader } from '@/components/loader';
 import { ItemRow } from '@/components/item-row';
-import { PurchaseDateFields, PurchaseNamePlaceFields } from '@/components/purchase-fields';
+import { PurchaseFields } from '@/components/purchase-fields';
 import { TotalCard } from '@/components/total-card';
 import {
   addItem,
@@ -33,6 +33,7 @@ import {
   type Item,
   type NewItemFields,
   type Purchase,
+  type PurchaseChanges,
 } from '@/db';
 import { formatCents, pluralize } from '@/lib/format';
 import { describeImportItems, type PurchaseImport } from '@/lib/import-purchase';
@@ -58,13 +59,13 @@ export default function CurrentPurchaseScreen() {
   const [fieldsKey, setFieldsKey] = useState(0);
   // True while the camera screen is over this one: coming back from it is not a new visit.
   const cameraOpen = useRef(false);
-  // Saves of the date/place run one after the other, so the last text typed is the one stored.
+  // Saves of the purchase's details run one after the other, so the last text typed is the one stored.
   const saveQueue = useRef(Promise.resolve());
 
   // The total last shown, and of which purchase, to notice when it goes over the spending limit.
   const lastTotal = useRef<{ purchaseId: number | null; cents: number } | null>(null);
 
-  // `reloadFields` makes the date/place fields start over from the stored purchase.
+  // `reloadFields` makes the fields start over from the stored purchase.
   const refresh = useCallback(async (reloadFields = false) => {
     const current = await getCurrentPurchase(db);
     const list = current === null ? [] : await listItems(db, current.id);
@@ -123,11 +124,7 @@ export default function CurrentPurchaseScreen() {
   const purchaseId = purchase?.id ?? null;
 
   // The purchase only exists once something is saved to it, so the first edit starts it.
-  function handleChangePurchase(changes: {
-    purchasedAt?: number;
-    place?: string | null;
-    name?: string | null;
-  }) {
+  function handleChangePurchase(changes: PurchaseChanges) {
     saveQueue.current = saveQueue.current.then(async () => {
       await updatePurchase(db, await ensureCurrentPurchaseId(db), changes);
       await refresh();
@@ -184,6 +181,7 @@ export default function CurrentPurchaseScreen() {
           {
             name: imported.name,
             place: imported.place,
+            category: imported.category,
             // Newest first, as the items are listed; the file has them in the order added.
             items: [...imported.items].reverse().map((item) => ({
               description: item.description,
@@ -204,7 +202,7 @@ export default function CurrentPurchaseScreen() {
     if (items.length === 0) {
       Alert.alert('Importar para a Nova compra?', summary, [
         { text: 'Cancelar', style: 'cancel' },
-        // With no items, only a name or place may be filled in already: those are kept.
+        // With no items, only the name, place or category may be filled in already: those are kept.
         { text: 'Importar', onPress: () => copy('append') },
       ]);
       return;
@@ -262,18 +260,13 @@ export default function CurrentPurchaseScreen() {
             }
           />
 
-          <PurchaseNamePlaceFields
-            key={`name-place-${fieldsKey}`}
+          <PurchaseFields
+            key={fieldsKey}
             name={purchase?.name ?? null}
             place={purchase?.place ?? null}
-            onChangeName={(name) => handleChangePurchase({ name })}
-            onChangePlace={(place) => handleChangePurchase({ place })}
-          />
-
-          <PurchaseDateFields
-            key={`date-${fieldsKey}`}
+            category={purchase?.category ?? null}
             purchasedAt={purchase?.purchased_at ?? null}
-            onChangeDate={(purchasedAt) => handleChangePurchase({ purchasedAt })}
+            onChange={handleChangePurchase}
           />
         </DismissKeyboard>
 
