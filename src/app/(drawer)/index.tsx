@@ -247,6 +247,7 @@ export default function CurrentPurchaseScreen() {
             wrapper around it would take its scroll gesture). */}
         <DismissKeyboard>
           <TotalCard
+            singleLine
             totalCents={total}
             itemCount={items.length}
             onClear={handleClear}
