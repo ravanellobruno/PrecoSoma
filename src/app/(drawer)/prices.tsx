@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -15,8 +15,10 @@ import { EmptyState } from '@/components/empty-state';
 import { Loader } from '@/components/loader';
 import { StatSection, StatTile, StatTiles } from '@/components/stat-blocks';
 import { listPurchasedItems, type PurchasedItem } from '@/db';
-import { formatCents, formatDate } from '@/lib/format';
+import { formatCents, formatDate, placeLabel } from '@/lib/format';
 import { formatRatio, priceHistory, type PricePoint } from '@/lib/stats';
+import { useResetOnLeave } from '@/lib/reset-on-leave';
+import { useScrollToTopOnFocus } from '@/lib/use-scroll-to-top-on-focus';
 import { colors, radius } from '@/theme';
 
 /** 127 -> "+R$ 1,27"; -50 -> "-R$ 0,50"; 0 -> "R$ 0,00". */
@@ -37,14 +39,24 @@ export default function PricesScreen() {
   const db = useSQLiteContext();
   const { product } = useLocalSearchParams<{ product?: string }>();
   const [text, setText] = useState(product ?? '');
-  // A product handed over again (from the statistics) replaces what is typed.
+  // A product handed over (from the statistics) replaces what is typed; opening the screen from
+  // the menu hands over none, which empties the field.
   const [handedOver, setHandedOver] = useState(product);
   if (product !== handedOver) {
     setHandedOver(product);
-    if (product) setText(product);
+    setText(product ?? '');
   }
+  useResetOnLeave(
+    useCallback(() => {
+      setText('');
+      // So the same product, handed over again, counts as a new one.
+      setHandedOver(undefined);
+    }, []),
+  );
 
   const [items, setItems] = useState<PurchasedItem[] | null>(null);
+  const listRef = useRef<FlatList<PricePoint>>(null);
+  useScrollToTopOnFocus(listRef);
   useFocusEffect(
     useCallback(() => {
       listPurchasedItems(db).then(setItems);
@@ -91,6 +103,7 @@ export default function PricesScreen() {
       </DismissKeyboard>
 
       <FlatList
+        ref={listRef}
         style={styles.list}
         contentContainerStyle={history.length === 0 ? styles.emptyList : styles.listContent}
         data={newestFirst}
@@ -210,9 +223,14 @@ function PriceRow({ point }: { point: PricePoint }) {
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       onPress={() => router.push(`/purchase/${point.purchase_id}`)}>
       <View style={styles.rowText}>
+        {point.purchase_name && (
+          <Text style={styles.rowName} numberOfLines={1}>
+            {point.purchase_name}
+          </Text>
+        )}
         <Text style={styles.rowDate}>{formatDate(point.purchased_at)}</Text>
         <Text style={styles.rowPlace} numberOfLines={1}>
-          {point.place ?? 'Sem local'}
+          {placeLabel(point.place)}
           {point.quantity > 1 ? ` · ${point.quantity} un.` : ''}
         </Text>
       </View>
@@ -259,6 +277,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7, borderRadius: radius.md },
   rowText: { flex: 1, gap: 2 },
+  rowName: { fontSize: 14, color: colors.textSecondary },
   rowDate: { fontSize: 15, fontWeight: '600', color: colors.text },
   rowPlace: { fontSize: 14, color: colors.textSecondary },
   rowPrices: { alignItems: 'flex-end', gap: 2 },

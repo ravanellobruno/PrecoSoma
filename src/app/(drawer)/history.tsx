@@ -27,7 +27,7 @@ import {
   listFinishedPurchases,
   type PurchaseSummary,
 } from '@/db';
-import { formatCents, formatDateTime, pluralize } from '@/lib/format';
+import { formatCents, formatDateTime, placeLabel, pluralize } from '@/lib/format';
 import {
   paginate,
   SORT_OPTIONS,
@@ -36,6 +36,8 @@ import {
   type SortOrder,
 } from '@/lib/history-list';
 import { describeImport, type PurchaseImport } from '@/lib/import-purchase';
+import { useResetOnLeave } from '@/lib/reset-on-leave';
+import { useScrollToTopOnFocus } from '@/lib/use-scroll-to-top-on-focus';
 import { colors, radius } from '@/theme';
 
 export default function HistoryScreen() {
@@ -49,8 +51,19 @@ export default function HistoryScreen() {
   const [pageSize, setPageSize] = useState<PageSize>('all');
   const [page, setPage] = useState(1);
   const listRef = useRef<FlatList<PurchaseSummary>>(null);
+  useScrollToTopOnFocus(listRef);
   // False until the list has loaded for the first time: until then only the loader shows.
   const [loaded, setLoaded] = useState(false);
+
+  useResetOnLeave(
+    useCallback(() => {
+      setFilters(NO_FILTERS);
+      setSort('newest');
+      setPageSize('all');
+      setPage(1);
+      setSelectedIds([]);
+    }, []),
+  );
 
   const load = useCallback(async () => {
     const list = await listFinishedPurchases(db);
@@ -258,11 +271,9 @@ export default function HistoryScreen() {
                     </Text>
                   )}
                   <Text style={styles.date}>{formatDateTime(item.purchased_at)}</Text>
-                  {item.place && (
-                    <Text style={styles.place} numberOfLines={1}>
-                      {item.place}
-                    </Text>
-                  )}
+                  <Text style={[styles.place, !item.place && styles.noPlace]} numberOfLines={1}>
+                    {placeLabel(item.place)}
+                  </Text>
                   <Text style={styles.meta}>{pluralize(item.item_count, 'item', 'itens')}</Text>
                 </View>
                 <Text style={styles.total}>{formatCents(item.total_cents)}</Text>
@@ -351,7 +362,7 @@ const styles = StyleSheet.create({
   selectLabel: { flex: 1 },
   selectText: { fontSize: 14, fontWeight: '500', color: colors.text },
   selectCount: { color: colors.textSecondary },
-  sortSelect: { width: 150 },
+  sortSelect: { width: 156 },
   list: { padding: 16, gap: 8 },
   emptyList: { flexGrow: 1 },
   card: {
@@ -383,9 +394,10 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   cardInfo: { flex: 1, gap: 1 },
-  name: { fontSize: 16, fontWeight: '700', color: colors.text },
+  name: { fontSize: 14, fontWeight: '500', color: colors.text },
   date: { fontSize: 15, fontWeight: '600', color: colors.text },
   place: { fontSize: 14, fontWeight: '500', color: colors.text },
+  noPlace: { fontWeight: '400', color: colors.textSecondary },
   meta: { fontSize: 14, color: colors.textSecondary },
   total: { fontSize: 18, fontWeight: '700', color: colors.primary, fontVariant: ['tabular-nums'] },
   // Pinned below the list and drawn above it, so the cards scroll underneath.

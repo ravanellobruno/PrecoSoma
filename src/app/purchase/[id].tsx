@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { ActionMenu } from '@/components/action-menu';
 import { AddItemForm, type NewItem } from '@/components/add-item-form';
 import { Button } from '@/components/button';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
@@ -33,7 +34,12 @@ import {
   type Item,
   type Purchase,
 } from '@/db';
-import { sharePurchase, type ExportFormat, type PurchaseExport } from '@/lib/export-purchase';
+import {
+  copyPurchaseText,
+  sharePurchase,
+  type ExportFormat,
+  type PurchaseExport,
+} from '@/lib/export-purchase';
 import { formatDateTime, pluralize } from '@/lib/format';
 import { colors } from '@/theme';
 
@@ -76,6 +82,7 @@ export default function PurchaseDetailScreen() {
     name?: string | null;
   }>({});
   const [editing, setEditing] = useState<Item | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const loaded = useRef(false);
   const nextTempId = useRef(-1);
@@ -228,27 +235,36 @@ export default function PurchaseDetailScreen() {
     );
   }
 
-  // Exports what is on screen (edits included), like "Duplicar".
-  function handleExport() {
-    if (!purchase) return;
-    const data: PurchaseExport = {
+  /** What is on screen (edits included), like "Duplicar". */
+  function exportData(): PurchaseExport | null {
+    if (!purchase) return null;
+    return {
       name: draft.name !== undefined ? draft.name : purchase.name,
       place: draft.place !== undefined ? draft.place : purchase.place,
       purchasedAt: draft.purchasedAt ?? purchase.purchased_at,
       items,
     };
-    const share = async (format: ExportFormat) => {
-      try {
-        await sharePurchase(data, format);
-      } catch {
-        Alert.alert('Não foi possível exportar a compra', 'Tente de novo.');
-      }
-    };
-    Alert.alert('Exportar compra', 'Escolha o formato do arquivo.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Excel', onPress: () => share('xlsx') },
-      { text: 'PDF', onPress: () => share('pdf') },
-    ]);
+  }
+
+  async function handleShare(format: ExportFormat) {
+    const data = exportData();
+    if (!data) return;
+    try {
+      await sharePurchase(data, format);
+    } catch {
+      Alert.alert('Não foi possível exportar a compra', 'Tente de novo.');
+    }
+  }
+
+  async function handleCopyText() {
+    const data = exportData();
+    if (!data) return;
+    try {
+      await copyPurchaseText(data);
+      Alert.alert('Lista copiada', 'Agora é só colar na conversa.');
+    } catch {
+      Alert.alert('Não foi possível copiar a lista', 'Tente de novo.');
+    }
   }
 
   function handleDelete() {
@@ -284,9 +300,9 @@ export default function PurchaseDetailScreen() {
                 <View style={styles.headerActions}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Exportar compra (PDF ou Excel)"
+                    accessibilityLabel="Compartilhar compra (texto, PDF ou Excel)"
                     hitSlop={8}
-                    onPress={handleExport}>
+                    onPress={() => setSharing(true)}>
                     <SymbolView
                       name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }}
                       tintColor={colors.primary}
@@ -371,6 +387,30 @@ export default function PurchaseDetailScreen() {
 
         {editing && (
           <EditItemModal item={editing} onSave={handleSaveItem} onClose={() => setEditing(null)} />
+        )}
+
+        {sharing && (
+          <ActionMenu
+            title="Compartilhar compra"
+            actions={[
+              {
+                label: 'Copiar como texto',
+                icon: { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' },
+                onPress: handleCopyText,
+              },
+              {
+                label: 'Enviar PDF',
+                icon: { ios: 'doc.richtext', android: 'picture_as_pdf', web: 'picture_as_pdf' },
+                onPress: () => handleShare('pdf'),
+              },
+              {
+                label: 'Enviar Excel',
+                icon: { ios: 'tablecells', android: 'table_chart', web: 'table_chart' },
+                onPress: () => handleShare('xlsx'),
+              },
+            ]}
+            onClose={() => setSharing(false)}
+          />
         )}
       </View>
     </KeyboardAvoidingView>

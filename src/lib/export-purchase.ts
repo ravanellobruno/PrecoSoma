@@ -1,9 +1,10 @@
+import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
 import { totalCents, type Item } from '@/db';
-import { formatCents, formatDateTime } from '@/lib/format';
+import { formatCents, formatDateTime, pluralize } from '@/lib/format';
 import { buildXlsx, type Cell } from '@/lib/xlsx';
 
 export type ExportFormat = 'pdf' | 'xlsx';
@@ -67,6 +68,34 @@ export function purchaseXlsx(purchase: PurchaseExport): Uint8Array {
     ],
   ];
   return buildXlsx({ name: 'Compra', rows, columnWidths: [40, 12, 16, 14] });
+}
+
+/**
+ * The purchase as a message, to paste in a chat. The asterisks and dashes are WhatsApp's
+ * formatting for bold and lists, and still read well elsewhere.
+ */
+export function purchaseText(purchase: PurchaseExport): string {
+  const items = [...purchase.items].reverse().map((item) => {
+    const subtotal = formatCents(item.price_cents * item.quantity);
+    const price =
+      item.by_weight || item.quantity === 1
+        ? subtotal
+        : `${item.quantity} x ${formatCents(item.price_cents)} = ${subtotal}`;
+    return `- ${item.description ?? 'Sem descrição'}: ${price}`;
+  });
+  return [
+    `*${purchase.name ?? 'Compra'}*`,
+    ...(purchase.place ? [purchase.place] : []),
+    formatDateTime(purchase.purchasedAt),
+    '',
+    ...items,
+    '',
+    `*Total: ${formatCents(totalCents(purchase.items))}* (${pluralize(items.length, 'item', 'itens')})`,
+  ].join('\n');
+}
+
+export async function copyPurchaseText(purchase: PurchaseExport) {
+  await Clipboard.setStringAsync(purchaseText(purchase));
 }
 
 function escapeHtml(value: string): string {

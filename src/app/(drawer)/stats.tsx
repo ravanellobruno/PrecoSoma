@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { EmptyState } from '@/components/empty-state';
 import { RangeField } from '@/components/history-filters';
@@ -13,8 +13,10 @@ import {
   type PurchasedItem,
   type PurchaseSummary,
 } from '@/db';
-import { formatCents, formatDateTime, pluralize } from '@/lib/format';
+import { formatCents, formatDateTime, placeLabel, pluralize } from '@/lib/format';
 import { computeStats, formatRatio } from '@/lib/stats';
+import { useResetOnLeave } from '@/lib/reset-on-leave';
+import { useScrollToTopOnFocus } from '@/lib/use-scroll-to-top-on-focus';
 import { colors } from '@/theme';
 
 function openPurchase(purchase: PurchaseSummary) {
@@ -22,17 +24,26 @@ function openPurchase(purchase: PurchaseSummary) {
 }
 
 function openPrices(product: string) {
-  router.navigate({ pathname: '/prices', params: { product } });
+  router.navigate({ pathname: '/prices', params: { product, from: 'stats' } });
 }
 
 export default function StatsScreen() {
   const db = useSQLiteContext();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useScrollToTopOnFocus(scrollRef);
   const [data, setData] = useState<{ purchases: PurchaseSummary[]; items: PurchasedItem[] } | null>(
     null,
   );
   // Start of the first and last days; null leaves that end open.
   const [from, setFrom] = useState<number | null>(null);
   const [to, setTo] = useState<number | null>(null);
+
+  useResetOnLeave(
+    useCallback(() => {
+      setFrom(null);
+      setTo(null);
+    }, []),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -50,7 +61,7 @@ export default function StatsScreen() {
   if (data === null) return <Loader style={styles.screen} />;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView ref={scrollRef} style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.range}>
         <RangeField label="De" value={from} onChange={setFrom} maximumDate={to} />
         <RangeField label="Até" value={to} onChange={setTo} minimumDate={from} />
@@ -79,14 +90,14 @@ export default function StatsScreen() {
               first
               label="Maior total"
               title={stats.mostExpensive.name ?? formatDateTime(stats.mostExpensive.purchased_at)}
-              detail={stats.mostExpensive.place ?? undefined}
+              detail={placeLabel(stats.mostExpensive.place)}
               value={formatCents(stats.mostExpensive.total_cents)}
               onPress={() => openPurchase(stats.mostExpensive)}
             />
             <StatRow
               label="Menor total"
               title={stats.cheapest.name ?? formatDateTime(stats.cheapest.purchased_at)}
-              detail={stats.cheapest.place ?? undefined}
+              detail={placeLabel(stats.cheapest.place)}
               value={formatCents(stats.cheapest.total_cents)}
               onPress={() => openPurchase(stats.cheapest)}
             />

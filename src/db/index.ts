@@ -380,11 +380,13 @@ export function listFinishedPurchases(db: SQLiteDatabase): Promise<PurchaseSumma
   `);
 }
 
-/** An item of a finished purchase, with when and where it was bought. */
+/** An item of a finished purchase, with when, where and in which purchase it was bought. */
 export type PurchasedItem = {
   purchase_id: number;
   purchased_at: number;
   place: string | null;
+  /** Name of the purchase, when it has one. */
+  purchase_name: string | null;
   description: string | null;
   /** Price of one unit. */
   price_cents: number;
@@ -397,6 +399,7 @@ export function listPurchasedItems(db: SQLiteDatabase): Promise<PurchasedItem[]>
     SELECT i.purchase_id AS purchase_id,
            p.purchased_at AS purchased_at,
            p.place AS place,
+           p.name AS purchase_name,
            i.description AS description,
            i.price_cents AS price_cents,
            i.quantity AS quantity

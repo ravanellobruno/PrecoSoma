@@ -1,14 +1,16 @@
+import { router } from 'expo-router';
 import {
   Drawer,
   type DrawerContentComponentProps,
   type DrawerNavigationOptions,
 } from 'expo-router/drawer';
-import { SymbolView } from 'expo-symbols';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LegacyPanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HeaderLink } from '@/components/header-link';
+import { handleDrawerFocus } from '@/lib/reset-on-leave';
 import { colors, radius } from '@/theme';
 
 const LINKS = [
@@ -43,23 +45,18 @@ export default function DrawerLayout() {
       // Back goes to the screen seen before, in the order visited (like a browser), instead of
       // always to the first one ("Nova compra").
       backBehavior="fullHistory"
+      screenListeners={({ route }) => ({ focus: () => handleDrawerFocus(route.name) })}
       drawerContent={(props) => <DrawerMenu {...props} />}
       screenOptions={({ navigation }) => ({
         // Every screen links to a new purchase; the new purchase itself sets its own actions.
         headerRight: () => <HeaderLink label="Nova compra" href="/" style={styles.headerLink} />,
         headerLeft: () => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Abrir menu"
-            hitSlop={8}
-            style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
-            onPress={() => navigation.toggleDrawer()}>
-            <SymbolView
-              name={{ ios: 'line.3.horizontal', android: 'menu', web: 'menu' }}
-              tintColor={colors.primary}
-              size={32}
-            />
-          </Pressable>
+          <HeaderIconButton
+            label="Abrir menu"
+            icon={{ ios: 'line.3.horizontal', android: 'menu', web: 'menu' }}
+            size={32}
+            onPress={() => navigation.toggleDrawer()}
+          />
         ),
         headerStyle: { backgroundColor: colors.background, height: insets.top + HEADER_HEIGHT },
         headerShadowVisible: false,
@@ -77,11 +74,52 @@ export default function DrawerLayout() {
       <Drawer.Screen name="index" options={{ title: 'Nova compra' }} />
       <Drawer.Screen name="history" options={{ title: 'Histórico' }} />
       <Drawer.Screen name="stats" options={{ title: 'Estatísticas' }} />
-      <Drawer.Screen name="prices" options={{ title: 'Variação de preço' }} />
+      <Drawer.Screen
+        name="prices"
+        options={({ route }) => ({
+          title: 'Variação de preço',
+          // Opened from a product in the statistics, it goes back there instead of to the menu.
+          // Opening it from the menu clears the params, which brings the menu button back.
+          ...((route.params as { from?: string } | undefined)?.from === 'stats' && {
+            headerLeft: () => (
+              <HeaderIconButton
+                label="Voltar para Estatísticas"
+                icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
+                size={26}
+                onPress={() => (router.canGoBack() ? router.back() : router.navigate('/stats'))}
+              />
+            ),
+          }),
+        })}
+      />
       <Drawer.Screen name="places" options={{ title: 'Locais de compra' }} />
       <Drawer.Screen name="products" options={{ title: 'Produtos' }} />
       <Drawer.Screen name="limit" options={{ title: 'Limite de gastos' }} />
     </Drawer>
+  );
+}
+
+/** The button at the left of a screen's header. */
+function HeaderIconButton({
+  label,
+  icon,
+  size,
+  onPress,
+}: {
+  label: string;
+  icon: SymbolViewProps['name'];
+  size: number;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
+      onPress={onPress}>
+      <SymbolView name={icon} tintColor={colors.primary} size={size} />
+    </Pressable>
   );
 }
 
@@ -119,7 +157,7 @@ function DrawerMenu({ state, navigation }: DrawerContentComponentProps) {
 }
 
 const styles = StyleSheet.create({
-  menuButton: {
+  headerButton: {
     width: 44,
     height: 44,
     marginLeft: 8,

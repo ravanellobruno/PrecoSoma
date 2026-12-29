@@ -10,10 +10,20 @@ type Props = {
   disabled?: boolean;
   /** Shown before the label, in the same color. */
   icon?: SymbolViewProps['name'];
+  /** Shows only the icon; the label is still read by screen readers. */
+  iconOnly?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Button({ label, onPress, variant = 'primary', disabled, icon, style }: Props) {
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled,
+  icon,
+  iconOnly,
+  style,
+}: Props) {
   // Filled buttons keep their color and white text when disabled, just lighter.
   const isSolid = variant === 'primary' || variant === 'info' || variant === 'warning';
   const color =
@@ -27,6 +37,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, icon, st
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -42,7 +53,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, icon, st
         style,
       ]}>
       {icon && <SymbolView name={icon} tintColor={color} size={18} />}
-      <Text style={[styles.label, { color }]}>{label}</Text>
+      {!iconOnly && <Text style={[styles.label, { color }]}>{label}</Text>}
     </Pressable>
   );
 }

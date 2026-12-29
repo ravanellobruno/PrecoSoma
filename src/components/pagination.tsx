@@ -13,6 +13,8 @@ type Props = {
   page: number;
   pageCount: number;
   onChangePage: (page: number) => void;
+  /** Leaves out "Mostrar", to make room for something beside it. */
+  hideLabel?: boolean;
 };
 
 /** "Mostrar [size]" plus previous/next buttons while there is more than one page. */
@@ -23,10 +25,11 @@ export function Pagination({
   page,
   pageCount,
   onChangePage,
+  hideLabel,
 }: Props) {
   return (
     <View style={styles.pagination}>
-      <Text style={styles.label}>Mostrar</Text>
+      {!hideLabel && <Text style={styles.label}>Mostrar</Text>}
       <Select
         label={pageSizeLabel}
         value={pageSize}
@@ -90,7 +93,7 @@ function PageButton({
 const styles = StyleSheet.create({
   pagination: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   label: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
-  pageSizeSelect: { width: 100 },
+  pageSizeSelect: { width: 106 },
   pager: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
   pageButton: {
     width: 36,

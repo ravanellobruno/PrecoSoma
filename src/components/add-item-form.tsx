@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -76,6 +77,8 @@ export function AddItemForm({ scanPurchaseId, focusPrice, onOpenCamera, onAdd }:
 
   async function handleAdd() {
     if (!canAdd) return;
+    // Closed right away, whichever field was being typed in, so the item added is in sight.
+    Keyboard.dismiss();
     await onAdd({
       description: description.trim() || null,
       priceCents,

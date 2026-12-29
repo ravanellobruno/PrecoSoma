@@ -31,3 +31,8 @@ export function formatDateTime(ms: number): string {
 export function pluralize(n: number, singular: string, plural: string): string {
   return `${n} ${n === 1 ? singular : plural}`;
 }
+
+/** Where a purchase was made, for the lists that show it. */
+export function placeLabel(place: string | null): string {
+  return place ?? 'Sem local';
+}

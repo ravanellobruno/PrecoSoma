@@ -7,6 +7,7 @@ import { Alert, FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } fro
 
 import { AddItemForm } from '@/components/add-item-form';
 import { Button } from '@/components/button';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DismissKeyboard } from '@/components/dismiss-keyboard';
 import { EditItemModal } from '@/components/edit-item-modal';
 import { EmptyState } from '@/components/empty-state';
@@ -35,6 +36,7 @@ import {
 } from '@/db';
 import { formatCents, pluralize } from '@/lib/format';
 import { describeImportItems, type PurchaseImport } from '@/lib/import-purchase';
+import { useScrollToTopOnFocus } from '@/lib/use-scroll-to-top-on-focus';
 import { colors } from '@/theme';
 
 export default function CurrentPurchaseScreen() {
@@ -46,9 +48,12 @@ export default function CurrentPurchaseScreen() {
 
   const [purchase, setPurchase] = useState<Purchase | null>(null);
   const [items, setItems] = useState<Item[]>([]);
+  const listRef = useRef<FlatList<Item>>(null);
+  useScrollToTopOnFocus(listRef);
   // False until the list has loaded for the first time: until then only the loader shows.
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Item | null>(null);
+  const [confirmingFinish, setConfirmingFinish] = useState(false);
   // Changes whenever the fields must show another purchase; starting one by typing must not.
   const [fieldsKey, setFieldsKey] = useState(0);
   // True while the camera screen is over this one: coming back from it is not a new visit.
@@ -215,19 +220,11 @@ export default function CurrentPurchaseScreen() {
     );
   }
 
-  function handleFinish() {
+  async function handleFinish() {
     if (purchaseId === null) return;
-    Alert.alert('Finalizar compra?', `Total de ${formatCents(total)} será salvo no histórico.`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Finalizar',
-        onPress: async () => {
-          await saveQueue.current;
-          await finishPurchase(db, purchaseId);
-          await refresh(true);
-        },
-      },
-    ]);
+    await saveQueue.current;
+    await finishPurchase(db, purchaseId);
+    await refresh(true);
   }
 
   return (
@@ -258,7 +255,7 @@ export default function CurrentPurchaseScreen() {
                 label="Finalizar"
                 variant="info"
                 disabled={items.length === 0}
-                onPress={handleFinish}
+                onPress={() => setConfirmingFinish(true)}
                 style={styles.finishButton}
               />
             }
@@ -280,6 +277,7 @@ export default function CurrentPurchaseScreen() {
         </DismissKeyboard>
 
         <FlatList
+          ref={listRef}
           style={styles.list}
           contentContainerStyle={items.length === 0 ? styles.emptyList : styles.listContent}
           data={items}
@@ -321,6 +319,14 @@ export default function CurrentPurchaseScreen() {
 
         {editing && (
           <EditItemModal item={editing} onSave={handleSave} onClose={() => setEditing(null)} />
+        )}
+
+        {confirmingFinish && (
+          <ConfirmDialog
+            title="Finalizar compra?"
+            onConfirm={handleFinish}
+            onClose={() => setConfirmingFinish(false)}
+          />
         )}
       </View>
     </KeyboardAvoidingView>

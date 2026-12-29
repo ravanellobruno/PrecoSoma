@@ -164,7 +164,7 @@ export function AutocompleteInput({
           <SymbolView
             name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
             tintColor={colors.disabled}
-            size={16}
+            size={22}
           />
         </Pressable>
       )}
@@ -224,7 +224,7 @@ export function SavedListButton({ list, value, onChoose }: SavedListButtonProps)
         <SymbolView
           name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
           tintColor={colors.textSecondary}
-          size={16}
+          size={22}
         />
       </Pressable>
 
@@ -267,7 +267,7 @@ export function SavedListButton({ list, value, onChoose }: SavedListButtonProps)
                         <SymbolView
                           name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
                           tintColor={colors.disabled}
-                          size={16}
+                          size={22}
                         />
                       </Pressable>
                     )}

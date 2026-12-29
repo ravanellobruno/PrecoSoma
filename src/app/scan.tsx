@@ -582,7 +582,7 @@ function AddItemModal({
                     <SymbolView
                       name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
                       tintColor={colors.disabled}
-                      size={20}
+                      size={22}
                     />
                   </Pressable>
                 )}

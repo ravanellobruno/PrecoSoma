@@ -52,7 +52,7 @@ export function TextField({
           <SymbolView
             name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
             tintColor={colors.disabled}
-            size={16}
+            size={22}
           />
         </Pressable>
       )}

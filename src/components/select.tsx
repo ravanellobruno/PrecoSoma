@@ -41,7 +41,7 @@ export function Select<T extends string>({ label, value, options, onChange, styl
         <SymbolView
           name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
           tintColor={colors.textSecondary}
-          size={16}
+          size={22}
         />
       </Pressable>
 

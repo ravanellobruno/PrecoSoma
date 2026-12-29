@@ -27,6 +27,8 @@ import { Select } from '@/components/select';
 import { fadeIn, motionFill } from '@/components/motion';
 import { pluralize } from '@/lib/format';
 import { normalize, paginate, type PageSize } from '@/lib/history-list';
+import { useResetOnLeave } from '@/lib/reset-on-leave';
+import { useScrollToTopOnFocus } from '@/lib/use-scroll-to-top-on-focus';
 import { colors, radius } from '@/theme';
 
 // Time for the edit dialog to finish fading in: focusing earlier selects the text but, on
@@ -112,7 +114,7 @@ export function SavedNamesScreen({
   const [options, setOptions] = useState<Option[]>([]);
   // False until the list has loaded for the first time: until then only the loader shows.
   const [loaded, setLoaded] = useState(false);
-  const [name, setName] = useState('');
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Option | null>(null);
   const [search, setSearch] = useState('');
   const [order, setOrder] = useState<NameOrder>('newest');
@@ -120,6 +122,17 @@ export function SavedNamesScreen({
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const listRef = useRef<FlatList<Option>>(null);
+  useScrollToTopOnFocus(listRef);
+
+  useResetOnLeave(
+    useCallback(() => {
+      setSearch('');
+      setOrder('newest');
+      setPageSize('all');
+      setPage(1);
+      setSelectedIds([]);
+    }, []),
+  );
 
   const load = useCallback(async () => {
     const loaded = await list(db);
@@ -138,6 +151,8 @@ export function SavedNamesScreen({
   const visible = useMemo(() => viewNames(options, search, order), [options, search, order]);
   const current = useMemo(() => paginate(visible, pageSize, page), [visible, pageSize, page]);
   const pageItems = current.items;
+  // The page buttons take most of the footer: the add button beside them shrinks to its icon.
+  const hasPages = visible.length > 0 && current.pageCount > 1;
 
   // Only names on screen can be selected, so nothing is deleted by accident: those hidden by the
   // search or on another page are left out.
@@ -181,16 +196,15 @@ export function SavedNamesScreen({
 
   const countLabel = (n: number) => pluralize(n, texts.singular, texts.plural);
 
-  const trimmed = name.trim();
-
-  async function handleAdd() {
-    if (trimmed === '') return;
-    if (!(await add(db, trimmed))) {
-      Alert.alert(texts.duplicateTitle, `"${trimmed}" já está na lista.`);
-      return;
+  /** Resolves false when the dialog must stay open (the name is already saved). */
+  async function handleAdd(name: string): Promise<boolean> {
+    if (!(await add(db, name))) {
+      Alert.alert(texts.duplicateTitle, `"${name}" já está na lista.`);
+      return false;
     }
-    setName('');
+    setAdding(false);
     await load();
+    return true;
   }
 
   /** Resolves false when the dialog must stay open (the name is taken). */
@@ -231,37 +245,6 @@ export function SavedNamesScreen({
       {/* Taps around the fields close the keyboard; the list does that on its own (and a wrapper
           around it would take its scroll gesture). */}
       <DismissKeyboard>
-        <View style={styles.addRow}>
-          <View style={[styles.inputBox, styles.addInput]}>
-            <TextInput
-              accessibilityLabel={texts.inputLabel}
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              placeholder={texts.inputLabel}
-              placeholderTextColor={colors.textSecondary}
-              maxLength={maxLength}
-              returnKeyType="done"
-              submitBehavior="submit"
-              onSubmitEditing={handleAdd}
-            />
-            {name !== '' && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Limpar ${texts.inputLabel.toLowerCase()}`}
-                hitSlop={8}
-                onPress={() => setName('')}>
-                <SymbolView
-                  name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
-                  tintColor={colors.disabled}
-                  size={16}
-                />
-              </Pressable>
-            )}
-          </View>
-          <Button label="Adicionar" disabled={trimmed === ''} onPress={handleAdd} />
-        </View>
-
         {options.length > 0 && (
           <View style={styles.toolbar}>
             <View style={[styles.inputBox, styles.searchBox]}>
@@ -289,7 +272,7 @@ export function SavedNamesScreen({
                   <SymbolView
                     name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
                     tintColor={colors.disabled}
-                    size={16}
+                    size={22}
                   />
                 </Pressable>
               )}
@@ -390,18 +373,30 @@ export function SavedNamesScreen({
         }}
       />
 
-      {(visible.length > 0 || selected.length > 0) && (
+      {loaded && (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          {visible.length > 0 && (
-            <Pagination
-              pageSizeLabel={texts.pageSizeLabel}
-              pageSize={pageSize}
-              onChangePageSize={changePageSize}
-              page={current.page}
-              pageCount={current.pageCount}
-              onChangePage={goToPage}
+          <View style={styles.footerRow}>
+            <View style={styles.pagination}>
+              {visible.length > 0 && (
+                <Pagination
+                  pageSizeLabel={texts.pageSizeLabel}
+                  pageSize={pageSize}
+                  onChangePageSize={changePageSize}
+                  page={current.page}
+                  pageCount={current.pageCount}
+                  onChangePage={goToPage}
+                  hideLabel={hasPages}
+                />
+              )}
+            </View>
+            <Button
+              label="Adicionar"
+              icon={{ ios: 'plus', android: 'add', web: 'add' }}
+              iconOnly={hasPages}
+              onPress={() => setAdding(true)}
+              style={styles.addButton}
             />
-          )}
+          </View>
           {selected.length > 0 && (
             <Button
               label={`Excluir ${countLabel(selected.length)}`}
@@ -413,10 +408,23 @@ export function SavedNamesScreen({
         </View>
       )}
 
+      {adding && (
+        <NameDialog
+          title={`Adicionar ${texts.singular}`}
+          inputLabel={texts.inputLabel}
+          saveLabel="Adicionar"
+          maxLength={maxLength}
+          onSave={handleAdd}
+          onClose={() => setAdding(false)}
+        />
+      )}
+
       {editing && (
-        <RenameDialog
-          option={editing}
+        <NameDialog
+          initialName={editing.name}
           title={texts.editTitle}
+          inputLabel={texts.inputLabel}
+          saveLabel="Salvar"
           hint={texts.renameHint}
           maxLength={maxLength}
           onSave={(newName) => handleRename(editing, newName)}
@@ -427,23 +435,28 @@ export function SavedNamesScreen({
   );
 }
 
-function RenameDialog({
-  option,
+/** Asks for a name: a new one, or another for the one given in `initialName`. */
+function NameDialog({
+  initialName = '',
   title,
+  inputLabel,
+  saveLabel,
   hint,
   maxLength,
   onSave,
   onClose,
 }: {
-  option: Option;
+  initialName?: string;
   title: string;
-  hint: string;
+  inputLabel: string;
+  saveLabel: string;
+  hint?: string;
   maxLength: number;
   onSave: (name: string) => Promise<boolean>;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [name, setName] = useState(option.name);
+  const [name, setName] = useState(initialName);
   const [saving, setSaving] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const trimmed = name.trim();
@@ -471,7 +484,9 @@ function RenameDialog({
             <View style={styles.inputBox}>
               <TextInput
                 ref={input}
-                accessibilityLabel="Nome"
+                accessibilityLabel={inputLabel}
+                placeholder={inputLabel}
+                placeholderTextColor={colors.textSecondary}
                 style={styles.input}
                 value={name}
                 onChangeText={setName}
@@ -484,22 +499,22 @@ function RenameDialog({
               {name !== '' && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Limpar nome"
+                  accessibilityLabel={`Limpar ${inputLabel.toLowerCase()}`}
                   hitSlop={8}
                   onPress={() => setName('')}>
                   <SymbolView
                     name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }}
                     tintColor={colors.disabled}
-                    size={16}
+                    size={22}
                   />
                 </Pressable>
               )}
             </View>
-            <Text style={styles.hint}>{hint}</Text>
+            {hint && <Text style={styles.hint}>{hint}</Text>}
             <View style={styles.actions}>
               <Button label="Cancelar" variant="outline" onPress={onClose} style={styles.action} />
               <Button
-                label="Salvar"
+                label={saveLabel}
                 disabled={saving || trimmed === ''}
                 onPress={handleSave}
                 style={styles.action}
@@ -514,12 +529,10 @@ function RenameDialog({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  addRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10 },
-  addInput: { flex: 1 },
   toolbar: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10 },
   searchBox: { flex: 1, height: 40, paddingHorizontal: 12 },
   searchInput: { flex: 1, height: '100%', fontSize: 15, color: colors.text },
-  orderSelect: { width: 150 },
+  orderSelect: { width: 156 },
   selectAll: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -575,6 +588,10 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pagination: { flex: 1 },
+  // As tall as the page size field.
+  addButton: { minHeight: 40, paddingHorizontal: 12 },
   backdrop: { flex: 1, paddingHorizontal: 16, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   dialog: { gap: 12, padding: 16, borderRadius: radius.lg, backgroundColor: colors.background },
   title: { fontSize: 20, fontWeight: '700', color: colors.text },
